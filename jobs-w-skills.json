@@ -1,0 +1,584 @@
+{
+    "skills": {
+      "cloud_infrastructure": [
+        "AWS (IoT Core, Lambda, S3, CloudWatch)",
+        "Cloud Architecture",
+        "Docker",
+        "API Development (REST/WebSockets)",
+        "CI/CD",
+        "Linux Systems",
+        "Edge Computing"
+      ],
+      "software_engineering": [
+        "Python",
+        "TypeScript",
+        "JavaScript",
+        "SQL/Postgres",
+        "Full-Stack Development (Next.js, React, Node.js, Supabase)",
+        "API Design",
+        "Debugging",
+        "Version Control (Git)"
+      ],
+      "robotics_embedded": [
+        "ROS2",
+        "PX4",
+        "Raspberry Pi",
+        "Embedded Systems",
+        "Firmware Development",
+        "Real-Time Systems",
+        "Hardware–Software Integration"
+      ],
+      "ai_visualization_creative": [
+        "LLM Integration",
+        "Workflow Automation",
+        "Visualization Systems",
+        "Interactive Web Graphics",
+        "Three.js",
+        "React Flow",
+        "Generative AI Tools"
+      ],
+      "hardware_prototyping_mechanical": [
+        "CAD Modeling",
+        "3D Printing",
+        "Rapid Prototyping",
+        "PCB-Level Integration",
+        "Hardware Prototyping",
+        "Electrical Debugging"
+      ],
+      "product_process_leadership": [
+        "Agile/Scrum",
+        "Sprint Planning",
+        "Stakeholder Communication",
+        "Roadmapping",
+        "Team Leadership & Coordination",
+        "Technical Documentation"
+      ]
+    },
+    "contact": {
+      "name": "Hartley H. LeRoy",
+      "location": "Charlotte, NC",
+      "phone": "704-222-8144",
+      "email": "hartley.leroy1997@gmail.com",
+      "website": "hartleyleroy.dev",
+      "linkedin": "linkedin.com/in/hartley-leroy"
+    },
+    "education": [
+      {
+        "school": "North Carolina State University",
+        "location": "Raleigh, NC",
+        "degrees": [
+          {
+            "name": "M.S. Electrical Engineering \u2013 Computational Intelligence & Computer Vision",
+            "date": "May 2020"
+          },
+          {
+            "name": "B.S. Electrical Engineering, Minor in Business Administration",
+            "date": "May 2019"
+          }
+        ]
+      }
+    ],
+    "jobs": [
+      {
+        "company": "Freelance – Keep It Simple Storage",
+        "title": "Freelance Embedded/Firmware Engineer",
+        "timeframe": "Jul 2025 – Present",
+        "bullets": [
+          {
+            "text": "Led a full redevelopment of a batteryless smart lock system, transitioning from a discontinued chipset to a custom design enabling lock-position detection through H-bridge current analysis.",
+            "tags": [
+              "electrical",
+              "embedded",
+              "firmware",
+              "product_development"
+            ],
+            "skills": [
+              "Embedded Systems",
+              "Firmware Development",
+              "Electrical Debugging",
+              "PCB-Level Integration",
+              "Rapid Prototyping"
+            ]
+          },
+          {
+            "text": "Coordinated firmware and hardware integration for the next-generation NFC-powered access system, improving reliability and enabling seamless mobile-device communication.",
+            "tags": [
+              "embedded",
+              "firmware",
+              "project_management",
+              "electrical"
+            ],
+            "skills": [
+              "Embedded Systems",
+              "Firmware Development",
+              "Hardware–Software Integration",
+              "Stakeholder Communication",
+              "Team Leadership & Coordination"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "Freelance – Stealth Startup (Agentic AI Platform)",
+        "title": "Full-Stack / Platform Engineer",
+        "timeframe": "Jul 2025 – Present",
+        "bullets": [
+          {
+            "text": "Spearheaded backend infrastructure and CI/CD pipelines for an agentic AI platform using Next.js, Supabase, Vercel, and AI coding tools such as Cursor.",
+            "tags": [
+              "software_backend",
+              "software_infra",
+              "devops",
+              "ai_tools"
+            ],
+            "skills": [
+              "Full-Stack Development (Next.js, React, Node.js, Supabase)",
+              "API Development (REST/WebSockets)",
+              "CI/CD",
+              "Docker",
+              "AWS (IoT Core, Lambda, S3, CloudWatch)",
+              "LLM Integration",
+              "Workflow Automation",
+              "Version Control (Git)"
+            ]
+          },
+          {
+            "text": "Implemented core features and resolved system-wide bugs, enabling stable interaction between the chat interface and a dynamic canvas-based reasoning workflow.",
+            "tags": [
+              "software_backend",
+              "frontend",
+              "debugging",
+              "fullstack"
+            ],
+            "skills": [
+              "Full-Stack Development (Next.js, React, Node.js, Supabase)",
+              "Python",
+              "TypeScript",
+              "API Design",
+              "Debugging",
+              "Version Control (Git)"
+            ]
+          },
+          {
+            "text": "Leveraged React Flow and Three.js to build dynamic knowledge-visualization interfaces that support intuitive user-driven AI workflows.",
+            "tags": [
+              "frontend",
+              "data_viz",
+              "creative_tech",
+              "ai_tools"
+            ],
+            "skills": [
+              "Visualization Systems",
+              "Interactive Web Graphics",
+              "Three.js",
+              "React Flow",
+              "Generative AI Tools",
+              "LLM Integration"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "Freelance – Thermal Imaging Shock Test System",
+        "title": "Prototype Engineer / Systems Developer",
+        "timeframe": "Jul 2025 – Present",
+        "bullets": [
+          {
+            "text": "Built a thermal-RGB imaging prototype using a Raspberry Pi 5 orchestrating a FLIR thermal camera and OpenMV RGB module, enabling detailed shock absorber test analysis.",
+            "tags": [
+              "software_backend",
+              "embedded",
+              "robotics",
+              "data_eng",
+              "electrical"
+            ],
+            "skills": [
+              "Raspberry Pi",
+              "Embedded Systems",
+              "Python",
+              "SQL/Postgres",
+              "Visualization Systems",
+              "Electrical Debugging"
+            ]
+          },
+          {
+            "text": "Developed a Debian-packaged imaging application with optimized data workflows and Samba-based network sharing for real-time retrieval of recorded test data.",
+            "tags": [
+              "software_backend",
+              "linux",
+              "systems",
+              "devops"
+            ],
+            "skills": [
+              "Linux Systems",
+              "Docker",
+              "API Development (REST/WebSockets)",
+              "CI/CD",
+              "Debugging"
+            ]
+          },
+          {
+            "text": "Designed, modeled, and iteratively refined a 3D-printed dual-camera enclosure in FreeCAD to ensure precise alignment and field robustness.",
+            "tags": [
+              "mechanical",
+              "cad",
+              "prototyping",
+              "hardware"
+            ],
+            "skills": [
+              "CAD Modeling",
+              "3D Printing",
+              "Rapid Prototyping",
+              "Hardware Prototyping"
+            ]
+          },
+          {
+            "text": "Delivered a fully functional prototype in one month, enabling the client to secure an order for 10+ units after demonstrating the system at a trade show.",
+            "tags": [
+              "project_management",
+              "business_impact",
+              "hardware",
+              "software_backend"
+            ],
+            "skills": [
+              "Agile/Scrum",
+              "Sprint Planning",
+              "Stakeholder Communication",
+              "Rapid Prototyping",
+              "Hardware Prototyping"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "Lucid Bots",
+        "title": "Software Engineer – Robotics Fleet Management",
+        "timeframe": "Sep 2024 – Jul 2025",
+        "bullets": [
+          {
+            "text": "Led a $500,000 AWS MAP initiative to build in-house fleet-management infrastructure, eliminating vendor lock-in and enabling complete control over telemetry, logs, and bidirectional communication.",
+            "tags": [
+              "software_infra",
+              "cloud",
+              "project_management",
+              "robotics"
+            ],
+            "skills": [
+              "AWS (IoT Core, Lambda, S3, CloudWatch)",
+              "Cloud Architecture",
+              "Edge Computing",
+              "Agile/Scrum",
+              "Stakeholder Communication",
+              "Roadmapping"
+            ]
+          },
+          {
+            "text": "Engineered telemetry and data-ingestion pipelines using AWS IoT Core, Kinesis, Firehose, S3, Glue, and Athena to support scalable drone autonomy and real-time fleet insight.",
+            "tags": [
+              "software_backend",
+              "cloud",
+              "data_eng",
+              "robotics"
+            ],
+            "skills": [
+              "AWS (IoT Core, Lambda, S3, CloudWatch)",
+              "Python",
+              "SQL/Postgres",
+              "API Development (REST/WebSockets)",
+              "Edge Computing"
+            ]
+          },
+          {
+            "text": "Integrated ROS2 and PX4 systems with internal AWS infrastructure, improving reliability and providing unified operational visibility across drone fleets.",
+            "tags": [
+              "robotics",
+              "software_backend",
+              "software_infra"
+            ],
+            "skills": [
+              "ROS2",
+              "PX4",
+              "Real-Time Systems",
+              "Hardware–Software Integration",
+              "Cloud Architecture"
+            ]
+          },
+          {
+            "text": "Coordinated functional requirements, knowledge transfer, and planning across internal stakeholders and external developers using Jira and Notion.",
+            "tags": [
+              "project_management",
+              "communication",
+              "cross_team"
+            ],
+            "skills": [
+              "Agile/Scrum",
+              "Sprint Planning",
+              "Stakeholder Communication",
+              "Team Leadership & Coordination",
+              "Technical Documentation"
+            ]
+          },
+          {
+            "text": "Implemented CAN-bus diagnostics for six motors, enabling automated stress testing and bit-level failure detection during spray operations.",
+            "tags": [
+              "electrical",
+              "embedded",
+              "robotics",
+              "data_eng"
+            ],
+            "skills": [
+              "Embedded Systems",
+              "Firmware Development",
+              "Real-Time Systems",
+              "Electrical Debugging",
+              "Raspberry Pi"
+            ]
+          },
+          {
+            "text": "Built a teleoperation proof-of-concept allowing control of ground robots via mobile devices, gamepads, and a Steam Deck, forming the foundation for mission-planning UI/UX.",
+            "tags": [
+              "software_frontend",
+              "robotics",
+              "software_backend",
+              "uiux"
+            ],
+            "skills": [
+              "Interactive Web Graphics",
+              "React",
+              "JavaScript",
+              "Real-Time Systems",
+              "Hardware–Software Integration"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "Keep It Simple Storage",
+        "title": "Product Manager (Software/Firmware)",
+        "timeframe": "Oct 2023 – Sep 2024",
+        "bullets": [
+          {
+            "text": "Finalized and refined NFC-powered smart-lock firmware inherited from the prototyping phase, delivering a stable foundation for production.",
+            "tags": [
+              "firmware",
+              "embedded",
+              "electrical"
+            ],
+            "skills": [
+              "Firmware Development",
+              "Embedded Systems",
+              "Electrical Debugging",
+              "PCB-Level Integration"
+            ]
+          },
+          {
+            "text": "Organized and led a six-developer outsourced engineering team with structured sprints, bi-weekly check-ins, and Notion-based workflow management.",
+            "tags": [
+              "project_management",
+              "leadership",
+              "agile"
+            ],
+            "skills": [
+              "Agile/Scrum",
+              "Sprint Planning",
+              "Team Leadership & Coordination",
+              "Stakeholder Communication"
+            ]
+          },
+          {
+            "text": "Managed prioritization, scope, and cost efficiency between the business owner and external developers, ensuring focus on high-value feature delivery.",
+            "tags": [
+              "business_impact",
+              "project_management",
+              "communication"
+            ],
+            "skills": [
+              "Stakeholder Communication",
+              "Roadmapping",
+              "Agile/Scrum",
+              "Technical Documentation"
+            ]
+          },
+          {
+            "text": "Coordinated integration of NFC energy-harvesting mobile SDKs for iOS and Android that enabled automated access control in self-storage environments.",
+            "tags": [
+              "mobile",
+              "embedded",
+              "product"
+            ],
+            "skills": [
+              "Embedded Systems",
+              "Hardware–Software Integration",
+              "Stakeholder Communication"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "First Turn Innovations",
+        "title": "Prototype Engineer",
+        "timeframe": "Jan 2023 – Oct 2023",
+        "bullets": [
+          {
+            "text": "Developed hardware/software prototypes and sensor-driven MVPs using embedded systems, Python tools, and iterative testing workflows.",
+            "tags": [
+              "embedded",
+              "software_backend",
+              "electrical",
+              "prototyping"
+            ],
+            "skills": [
+              "Embedded Systems",
+              "Python",
+              "Rapid Prototyping",
+              "Hardware Prototyping",
+              "Electrical Debugging"
+            ]
+          },
+          {
+            "text": "Evaluated hardware components across performance, cost, manufacturability to guide early-stage product strategy.",
+            "tags": [
+              "hardware",
+              "electrical",
+              "product_strategy"
+            ],
+            "skills": [
+              "Hardware Prototyping",
+              "Rapid Prototyping",
+              "Stakeholder Communication"
+            ]
+          },
+          {
+            "text": "Contributed early firmware and prototype development for the batteryless NFC smart lock later adopted by Keep It Simple Storage.",
+            "tags": [
+              "embedded",
+              "firmware",
+              "electrical"
+            ],
+            "skills": [
+              "Firmware Development",
+              "Embedded Systems",
+              "Electrical Debugging",
+              "PCB-Level Integration"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "Delphi Digital",
+        "title": "Blockchain Research Analyst",
+        "timeframe": "Nov 2021 – Jan 2023",
+        "bullets": [
+          {
+            "text": "Developed standardized graph-visualization frameworks for research reports, improving clarity and consistency of blockchain insights.",
+            "tags": [
+              "data_viz",
+              "analysis",
+              "software_backend"
+            ],
+            "skills": [
+              "Visualization Systems",
+              "Python",
+              "SQL/Postgres",
+              "Technical Documentation"
+            ]
+          },
+          {
+            "text": "Built Python and SQL tools to extract and analyze Ethereum Layer-2 network data for institutional research.",
+            "tags": [
+              "data_eng",
+              "analysis",
+              "software_backend"
+            ],
+            "skills": [
+              "Python",
+              "SQL/Postgres",
+              "Debugging"
+            ]
+          },
+          {
+            "text": "Analyzed blockchain-enabled 5G IoT micro-network deployments, contributing findings to emerging-technology reports.",
+            "tags": [
+              "analysis",
+              "emerging_tech"
+            ],
+            "skills": [
+              "Technical Documentation",
+              "Stakeholder Communication"
+            ]
+          },
+          {
+            "text": "Synthesized technical blockchain data into actionable insights for internal stakeholders.",
+            "tags": [
+              "communication",
+              "analysis",
+              "data_viz"
+            ],
+            "skills": [
+              "Stakeholder Communication",
+              "Technical Documentation",
+              "Visualization Systems"
+            ]
+          }
+        ]
+      },
+      {
+        "company": "FDA – CDRH",
+        "title": "ORISE Fellow",
+        "timeframe": "Aug 2020 – Nov 2021",
+        "bullets": [
+          {
+            "text": "Contributed to a published study identifying high-cost, high-burden medical conditions with low innovation activity to inform future regulatory and innovation priorities.",
+            "tags": [
+              "research",
+              "analysis",
+              "healthcare"
+            ],
+            "skills": [
+              "Technical Documentation",
+              "Stakeholder Communication"
+            ]
+          },
+          {
+            "text": "Performed data cleaning and extraction for a multi-criteria decision-analysis model used to prioritize diseases for targeted innovation.",
+            "tags": [
+              "data_eng",
+              "analysis"
+            ],
+            "skills": [
+              "Python",
+              "SQL/Postgres",
+              "Technical Documentation"
+            ]
+          },
+          {
+            "text": "Supported AI and blockchain strategy development by providing technical assessment of emerging technologies for medical device oversight.",
+            "tags": [
+              "analysis",
+              "ai_ml",
+              "emerging_tech"
+            ],
+            "skills": [
+              "LLM Integration",
+              "Workflow Automation",
+              "Technical Documentation"
+            ]
+          },
+          {
+            "text": "Documented research discussions, facilitated knowledge transfer, and aligned clinical and technical stakeholders through structured meeting notes and synthesis.",
+            "tags": [
+              "communication",
+              "project_management",
+              "research"
+            ],
+            "skills": [
+              "Stakeholder Communication",
+              "Technical Documentation",
+              "Agile/Scrum"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  

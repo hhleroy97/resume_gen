@@ -1,0 +1,228 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+
+  --primary: 221.2 83.2% 53.3%;
+  --primary-foreground: 210 40% 98%;
+
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 221.2 83.2% 53.3%;
+
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: 222.2 84% 4.9%;
+  --foreground: 210 40% 98%;
+
+  --card: 222.2 84% 4.9%;
+  --card-foreground: 210 40% 98%;
+
+  --popover: 222.2 84% 4.9%;
+  --popover-foreground: 210 40% 98%;
+
+  --primary: 217.2 91.2% 59.8%;
+  --primary-foreground: 222.2 47.4% 11.2%;
+
+  --secondary: 217.2 32.6% 17.5%;
+  --secondary-foreground: 210 40% 98%;
+
+  --muted: 217.2 32.6% 17.5%;
+  --muted-foreground: 215 20.2% 65.1%;
+
+  --accent: 217.2 32.6% 17.5%;
+  --accent-foreground: 210 40% 98%;
+
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 210 40% 98%;
+
+  --border: 217.2 32.6% 17.5%;
+  --input: 217.2 32.6% 17.5%;
+  --ring: 224.3 76.3% 48%;
+
+  --radius: 0.75rem;
+}
+
+* {
+  @apply border-border;
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+}
+
+.bullet-row {
+  @apply flex gap-2 items-center;
+}
+
+.bullet-body {
+  @apply flex flex-col gap-1.5 w-full;
+}
+
+.bullet-score {
+  @apply px-3 py-1 text-xs rounded-full bg-muted text-muted-foreground border border-border;
+  width: fit-content;
+}
+
+.experience-card {
+  @apply border border-border rounded-xl p-4 bg-card shadow-sm;
+}
+
+.saved-item.active {
+  @apply border-primary bg-primary/10;
+}
+
+.prose :where(code):not(:where([class~="not-prose"] *)) {
+  @apply px-1.5 py-0.5 rounded bg-muted text-xs;
+}
+
+.prose h1 {
+  @apply text-2xl font-semibold mb-2;
+}
+
+.prose h2 {
+  @apply text-xl font-semibold mt-4 mb-2;
+}
+
+.prose h3 {
+  @apply text-lg font-semibold mt-3 mb-1;
+}
+
+.prose p {
+  @apply leading-relaxed;
+}
+
+.prose ul {
+  @apply list-disc pl-5 space-y-1;
+}
+
+.prose li {
+  @apply leading-relaxed;
+}
+
+.resume-markdown {
+  font-family: "Times New Roman", serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.resume-markdown h1 {
+  font-size: 21px;
+  margin-bottom: 6px;
+}
+
+.resume-markdown h2 {
+  font-size: 17px;
+  margin: 8px 0 4px;
+}
+
+.resume-markdown h3 {
+  font-size: 15.5px;
+  margin: 6px 0 4px;
+}
+
+.resume-markdown p {
+  margin: 0 0 6px;
+}
+
+.resume-markdown ul,
+.resume-markdown ol {
+  padding-left: 18px;
+  margin-top: 2px;
+  margin-bottom: 6px;
+}
+
+.resume-markdown li {
+  margin-bottom: 3px;
+}
+
+.resume-markdown.template-classic h2 {
+  border-bottom: 1px solid #d9d9d9;
+  padding-bottom: 4px;
+  letter-spacing: 0.01em;
+}
+
+.resume-markdown.template-classic h3 {
+  color: #1f2937;
+}
+
+.resume-markdown.template-modern {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.resume-markdown.template-modern h2 {
+  text-transform: uppercase;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 4px;
+  margin-top: 10px;
+}
+
+.resume-markdown.template-modern h3 {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.resume-markdown.template-modern ul {
+  list-style-type: square;
+}
+
+.resume-markdown.template-hybrid h2 {
+  border-left: 3px solid #1f2937;
+  padding-left: 8px;
+  margin-left: -8px;
+}
+
+.resume-markdown.template-hybrid h3 {
+  color: #111827;
+  font-weight: 600;
+}
+
+.resume-markdown.template-hybrid ul {
+  list-style-type: disc;
+}
+
+.preview-page-guides {
+  padding: 18px;
+  background-image: none;
+  background-size: auto;
+  background-repeat: no-repeat;
+  background-position: initial;
+  box-shadow: none;
+}
+
+.dot-grid-bg {
+  background-color: transparent;
+  background-image: radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.08) 1.5px, transparent 0);
+  background-size: 18px 18px;
+  background-repeat: repeat;
+  background-position: 0 0;
+  background-attachment: fixed;
+}
+
