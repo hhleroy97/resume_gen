@@ -1,16 +1,46 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Copy, Download, Menu, MessageSquare, Loader2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  Menu,
+  MessageSquare,
+  Loader2,
+  Save,
+  Plus,
+  X,
+  Trash2,
+} from "lucide-react";
 import { skillCategoryMap } from "../../lib/skill-groups";
 import { ThemeToggle } from "../../components/theme-toggle";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../../components/ui/sheet";
 import { Textarea } from "../../components/ui/textarea";
-// @ts-expect-error JSON import
+import { Input } from "../../components/ui/input";
+import { sonner } from "../../components/ui/sonner";
+import {
+  applySuggestionData,
+  buildSourceSnapshot,
+  normalizeSuggestionData,
+  type SourceData,
+  type SourceSnapshot,
+  type SuggestionHighlights,
+} from "../../lib/source-suggestions";
+import {
+  addCategory,
+  addJob,
+  addJobBullet,
+  addSkillsToBullet,
+  addSkillsToCategory,
+  parseSkillInput,
+} from "../../lib/source-edit";
 import jobsData from "../../jobs-w-skills.json";
 
 export default function SourceOfTruthPage() {
@@ -20,9 +50,31 @@ export default function SourceOfTruthPage() {
   const [chatMessages, setChatMessages] = useState<Array<{ role: "user" | "assistant"; text: string; suggestionData?: any }>>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  const [data, setData] = useState<any>(jobsData);
+  const [saving, setSaving] = useState(false);
+  const [data, setData] = useState<SourceData>(jobsData as SourceData);
+  const [lastSnapshot, setLastSnapshot] = useState<SourceSnapshot | null>(null);
+  const [highlightState, setHighlightState] = useState<{
+    categoryIds: Set<string>;
+    skillKeys: Set<string>;
+    bulletIds: Set<string>;
+  }>(() => ({ categoryIds: new Set(), skillKeys: new Set(), bulletIds: new Set() }));
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategorySkills, setNewCategorySkills] = useState("");
+  const [newJobForm, setNewJobForm] = useState({ title: "", company: "", timeframe: "" });
+  const [jobBulletInputs, setJobBulletInputs] = useState<Record<string, { text: string; skills: string }>>({});
+  const [categorySkillAdder, setCategorySkillAdder] = useState<Record<string, string | undefined>>({});
+  const [bulletSkillAdder, setBulletSkillAdder] = useState<Record<string, string | undefined>>({});
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [jobModalOpen, setJobModalOpen] = useState(false);
+  const [bulletModalJobId, setBulletModalJobId] = useState<string | null>(null);
+  const [categoryColorPicker, setCategoryColorPicker] = useState<string | null>(null);
+
+  const SNAPSHOT_LIMITS = { maxCategories: 12, maxSkillsPerCategory: 12, maxJobs: 4, maxBulletsPerJob: 6 };
+  const FULL_SNAPSHOT_LIMITS = { maxCategories: 200, maxSkillsPerCategory: 200, maxJobs: 50, maxBulletsPerJob: 50 };
+
+  const fullSnapshot = useMemo(() => buildSourceSnapshot(data, FULL_SNAPSHOT_LIMITS), [data]);
   const jsonString = useMemo(() => JSON.stringify(data, null, 2), [data]);
-  const categoriesOrder = useMemo(() => Object.keys(data.skills ?? {}), [data.skills]);
+  const categoriesOrder = useMemo(() => fullSnapshot.categories.map((c) => c.name), [fullSnapshot]);
   const badgeColors = useMemo(
     () => [
       "bg-amber-100 text-amber-900 border-amber-200 dark:bg-amber-500/20 dark:text-amber-100 dark:border-amber-500/40",
@@ -33,7 +85,11 @@ export default function SourceOfTruthPage() {
     ],
     []
   );
-  const barColors = useMemo(() => ["#f59e0b", "#0ea5e9", "#10b981", "#8b5cf6", "#f43f5e"], []);
+  const CATEGORY_COLORS = useMemo(
+    () => ["#f59e0b", "#0ea5e9", "#10b981", "#8b5cf6", "#f43f5e", "#ec4899", "#22c55e", "#6366f1"],
+    []
+  );
+  const barColors = useMemo(() => CATEGORY_COLORS, [CATEGORY_COLORS]);
 
   const findColorClass = (skill: string) => {
     const groupIdx = Object.values(skillCategoryMap).findIndex((skills) =>
@@ -42,10 +98,14 @@ export default function SourceOfTruthPage() {
     return groupIdx >= 0 ? badgeColors[groupIdx % badgeColors.length] : "bg-muted text-foreground";
   };
 
-  const getBarColor = (category: string) => {
+  const getCategoryColor = (category: string) => {
+    const custom = (data as any).__categoryColors?.[category];
+    if (custom) return custom;
     const idx = categoriesOrder.findIndex((c) => c.toLowerCase() === category.toLowerCase());
     return idx >= 0 ? barColors[idx % barColors.length] : "#6b7280";
   };
+
+  const getBarColor = (category: string) => getCategoryColor(category);
 
   const skillMentions = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -119,11 +179,7 @@ export default function SourceOfTruthPage() {
     );
   };
 
-  const renderBarChart = (
-    label: string,
-    valueKey: "totalSkills" | "jobMentions",
-    maxValue: number
-  ) => {
+  const renderBarChart = (label: string, valueKey: "totalSkills" | "jobMentions", maxValue: number) => {
     const entries = categoriesOrder.map((cat) => {
       const stat = categoryStats[cat] ?? { totalSkills: 0, jobMentions: 0 };
       return {
@@ -155,6 +211,246 @@ export default function SourceOfTruthPage() {
       skills.some((s) => s.toLowerCase() === skill.toLowerCase())
     );
     return entry?.[0];
+  };
+
+  const findCategoryForSkill = (skill: string) => {
+    const direct = Object.entries(data.skills ?? {}).find(([, skills]) =>
+      skills.some((s) => s.toLowerCase() === skill.toLowerCase())
+    );
+    return direct?.[0] ?? findCategory(skill);
+  };
+
+  const cleanSkillList = (skills: string[]) => skills.map((s) => s.trim()).filter(Boolean);
+
+  const getSkillBadgeStyle = (skill: string) => {
+    const cat = findCategoryForSkill(skill) ?? skill;
+    const color = getCategoryColor(cat);
+    return {
+      borderColor: color,
+      color,
+      backgroundColor: `${color}20`,
+    };
+  };
+
+  const handleRemoveCategory = (categoryName: string) => {
+    setData((prev) => {
+      const { [categoryName]: _, ...restSkills } = prev.skills ?? {};
+      const { [categoryName]: __removedId, ...restIds } = (prev as any).__categoryIds ?? {};
+      const { [categoryName]: __removedColor, ...restColors } = (prev as any).__categoryColors ?? {};
+      return { ...prev, skills: restSkills, __categoryIds: restIds, __categoryColors: restColors };
+    });
+    setCategoryColorPicker((prev) => (prev === categoryName ? null : prev));
+    sonner.success("Category removed");
+  };
+
+  const handleRemoveSkillFromCategory = (categoryName: string, skill: string) => {
+    setData((prev) => {
+      const current = prev.skills?.[categoryName] ?? [];
+      const nextSkills = current.filter((s) => s !== skill);
+      return { ...prev, skills: { ...(prev.skills ?? {}), [categoryName]: nextSkills } };
+    });
+    sonner.success("Skill removed");
+  };
+
+  const handleRemoveSkillFromBullet = (jobId: string, bulletId: string, skill: string) => {
+    setData((prev) => {
+      const jobs = [...(prev.jobs ?? [])];
+      const jobIndex = jobs.findIndex((j, idx) => j.id === jobId || String(idx) === jobId);
+      if (jobIndex === -1) return prev;
+      const bullets = [...(jobs[jobIndex].bullets ?? [])];
+      const bulletIndex = bullets.findIndex((b, idx) => b.id === bulletId || String(idx) === bulletId);
+      if (bulletIndex === -1) return prev;
+      const nextSkills = (bullets[bulletIndex].skills ?? []).filter((s) => s !== skill);
+      bullets[bulletIndex] = { ...bullets[bulletIndex], skills: nextSkills };
+      jobs[jobIndex] = { ...jobs[jobIndex], bullets };
+      return { ...prev, jobs };
+    });
+    sonner.success("Skill removed");
+  };
+
+  const buildSkillKey = (categoryId: string, skill: string) => `${categoryId}::${skill}`;
+
+  const handleAddCategory = () => {
+    const skills = parseSkillInput(newCategorySkills);
+    const name = newCategoryName.trim();
+    if (!name) {
+      sonner.error("Category name is required");
+      return false;
+    }
+    try {
+      setData((prev) => {
+        const result = addCategory(prev, name, skills);
+        const currentColors = (prev as any).__categoryColors ?? {};
+        const nextColor = CATEGORY_COLORS[Object.keys(currentColors).length % CATEGORY_COLORS.length];
+        const dataWithColor = {
+          ...result.data,
+          __categoryColors: { ...(result.data as any).__categoryColors, [result.categoryName]: nextColor },
+        };
+        setHighlightState((prevHighlight) => ({
+          categoryIds: new Set([...Array.from(prevHighlight.categoryIds), result.categoryId]),
+          skillKeys: new Set([
+            ...Array.from(prevHighlight.skillKeys),
+            ...result.addedSkills.map((skill) => buildSkillKey(result.categoryId, skill)),
+          ]),
+          bulletIds: new Set(Array.from(prevHighlight.bulletIds)),
+        }));
+        return dataWithColor;
+      });
+      setNewCategoryName("");
+      setNewCategorySkills("");
+      sonner.success("Category added");
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to add category";
+      sonner.error(message);
+      return false;
+    }
+  };
+
+  const handleAddSkillsToCategory = (categoryName: string, skills: string[]) => {
+    const cleaned = cleanSkillList(skills);
+    if (!cleaned.length) {
+      sonner.error("Add at least one skill");
+      return false;
+    }
+    try {
+      setData((prev) => {
+        const result = addSkillsToCategory(prev, categoryName, cleaned);
+        const categoryId = (result.data as any).__categoryIds?.[result.categoryName] ?? result.categoryName;
+        setHighlightState((prevHighlight) => ({
+          categoryIds: new Set([...Array.from(prevHighlight.categoryIds), categoryId]),
+          skillKeys: new Set([
+            ...Array.from(prevHighlight.skillKeys),
+            ...result.addedSkills.map((skill) => buildSkillKey(categoryId, skill)),
+          ]),
+          bulletIds: new Set(Array.from(prevHighlight.bulletIds)),
+        }));
+        return result.data;
+      });
+      setCategorySkillAdder((prev) => ({ ...prev, [categoryName]: undefined }));
+      sonner.success("Skill added");
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to add skills";
+      sonner.error(message);
+      return false;
+    }
+  };
+
+  const handleAddJob = () => {
+    try {
+      let createdIndex = -1;
+      setData((prev) => {
+        const prevLength = prev.jobs?.length ?? 0;
+        const result = addJob(prev, newJobForm);
+        createdIndex = prevLength;
+        return result.data;
+      });
+      if (createdIndex >= 0) {
+        setOpenJobs((prev) => ({ ...prev, [createdIndex]: true }));
+      }
+      setNewJobForm({ title: "", company: "", timeframe: "" });
+      sonner.success("Job added");
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to add job";
+      sonner.error(message);
+      return false;
+    }
+  };
+
+  const handleAddJobBullet = (jobId: string) => {
+    const form = jobBulletInputs[jobId] ?? { text: "", skills: "" };
+    if (!form.text.trim()) {
+      sonner.error("Bullet text is required");
+      return false;
+    }
+    const skills = parseSkillInput(form.skills);
+    try {
+      setData((prev) => {
+        const result = addJobBullet(prev, jobId, { text: form.text, skills });
+        setHighlightState((prevHighlight) => ({
+          ...prevHighlight,
+          bulletIds: new Set([...Array.from(prevHighlight.bulletIds), result.bulletId]),
+        }));
+        return result.data;
+      });
+      setJobBulletInputs((prev) => ({ ...prev, [jobId]: { text: "", skills: "" } }));
+      sonner.success("Bullet added");
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to add bullet";
+      sonner.error(message);
+      return false;
+    }
+  };
+
+  const handleAddBulletSkills = (jobId: string, bulletId: string, skills: string[]) => {
+    const cleaned = cleanSkillList(skills);
+    if (!cleaned.length) {
+      sonner.error("Add at least one skill");
+      return false;
+    }
+    try {
+      setData((prev) => {
+        const result = addSkillsToBullet(prev, jobId, bulletId, cleaned);
+        setHighlightState((prevHighlight) => ({
+          ...prevHighlight,
+          bulletIds: new Set([...Array.from(prevHighlight.bulletIds), bulletId]),
+        }));
+        return result.data;
+      });
+      setBulletSkillAdder((prev) => ({ ...prev, [bulletId]: undefined }));
+      sonner.success("Skills added");
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to add skills";
+      sonner.error(message);
+      return false;
+    }
+  };
+
+  const submitAddCategory = () => {
+    const success = handleAddCategory();
+    if (success) {
+      setCategoryModalOpen(false);
+    }
+  };
+
+  const submitAddJob = () => {
+    const success = handleAddJob();
+    if (success) {
+      setJobModalOpen(false);
+    }
+  };
+
+  const submitAddBullet = () => {
+    if (!bulletModalJobId) return;
+    const success = handleAddJobBullet(bulletModalJobId);
+    if (success) {
+      setBulletModalJobId(null);
+    }
+  };
+
+  const openBulletModalForJob = (jobKey: string, idx: number) => {
+    setOpenJobs((prev) => ({ ...prev, [idx]: true }));
+    setBulletModalJobId(jobKey);
+  };
+
+  const activeBulletJob = useMemo(
+    () => (fullSnapshot.jobs ?? []).find((job: any, idx: number) => job.id === bulletModalJobId || String(idx) === bulletModalJobId),
+    [bulletModalJobId, fullSnapshot.jobs]
+  );
+
+  const bulletForm = bulletModalJobId ? jobBulletInputs[bulletModalJobId] ?? { text: "", skills: "" } : { text: "", skills: "" };
+
+  const setCategoryColor = (categoryName: string, color: string) => {
+    if (!categoryName) return;
+    setData((prev) => ({
+      ...prev,
+      __categoryColors: { ...(prev as any).__categoryColors, [categoryName]: color },
+    }));
+    setCategoryColorPicker(null);
   };
 
   const categoryStats = useMemo(() => {
@@ -216,23 +512,65 @@ export default function SourceOfTruthPage() {
     URL.revokeObjectURL(url);
   };
 
-  const sendChat = async () => {
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/source-of-truth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        let message = "Failed to save source data";
+        if (text) {
+          try {
+            const parsed = JSON.parse(text);
+            message = parsed?.error ?? message;
+          } catch {
+            message = text;
+          }
+        }
+        throw new Error(message);
+      }
+      const json = await res.json().catch(() => ({}));
+      if (json?.data) {
+        setData(json.data as SourceData);
+      }
+      sonner.success("Saved to jobs-w-skills.json");
+    } catch (err) {
+      console.error("[source-of-truth] save failed", err);
+      const message = err instanceof Error ? err.message : "Failed to save source data";
+      sonner.error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendChat = async (e?: FormEvent) => {
+    e?.preventDefault();
     const prompt = chatInput.trim();
     if (!prompt) return;
+    console.info("[source-of-truth] sendChat", { prompt });
     const next = [...chatMessages, { role: "user" as const, text: prompt }];
     setChatMessages(next);
     setChatInput("");
     setChatLoading(true);
     try {
+      const snapshot = buildSourceSnapshot(data, SNAPSHOT_LIMITS);
+      setLastSnapshot(snapshot);
       const res = await fetch("/api/chatbot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "source", prompt, data }),
+        body: JSON.stringify({ mode: "source", prompt, data: snapshot }),
       });
       const json = await res.json();
       const suggestionData = json.suggestionData;
       const assistantText = json.message ?? "Here is a suggested update.";
-      setChatMessages((prev) => [...prev, { role: "assistant", text: assistantText, suggestionData }]);
+      setChatMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: assistantText, suggestionData: suggestionData ?? json },
+      ]);
     } catch (err) {
       setChatMessages((prev) => [...prev, { role: "assistant", text: "Sorry, I could not process that." }]);
     } finally {
@@ -242,28 +580,122 @@ export default function SourceOfTruthPage() {
 
   const applySuggestion = (suggestionData?: any) => {
     if (!suggestionData) return;
-    let next = { ...data };
-    if (suggestionData.addSkills && Array.isArray(suggestionData.addSkills)) {
-      const firstCategory = Object.keys(next.skills ?? {})[0];
-      if (firstCategory) {
-        const existing = new Set(next.skills[firstCategory] ?? []);
-        suggestionData.addSkills.forEach((s: string) => existing.add(s));
-        next = {
-          ...next,
-          skills: { ...next.skills, [firstCategory]: Array.from(existing) },
-        };
-      }
-    }
-    if (suggestionData.jobNote && (next.jobs ?? []).length > 0) {
-      next = {
-        ...next,
-        jobs: [
-          { ...next.jobs[0], bullets: [{ text: suggestionData.jobNote, skills: [], tags: [] }, ...(next.jobs[0].bullets ?? [])] },
-          ...next.jobs.slice(1),
-        ],
-      };
-    }
-    setData(next);
+    setData((prev) => {
+      const snapshot = lastSnapshot ?? buildSourceSnapshot(prev, FULL_SNAPSHOT_LIMITS);
+      const result = applySuggestionData(prev, suggestionData, snapshot);
+      setHighlightState((prevHighlights) => ({
+        categoryIds: new Set([...Array.from(prevHighlights.categoryIds), ...result.highlights.categoryIds]),
+        skillKeys: new Set([...Array.from(prevHighlights.skillKeys), ...result.highlights.skillKeys]),
+        bulletIds: new Set([...Array.from(prevHighlights.bulletIds), ...result.highlights.bulletIds]),
+      }));
+      return result.data;
+    });
+  };
+
+  const renderSuggestionDetails = (suggestionData: any) => {
+    const normalized = normalizeSuggestionData(suggestionData?.raw ?? suggestionData);
+    const hasSkills = normalized.addSkills.length > 0;
+    const hasCategories = normalized.addCategories.length > 0;
+    const hasBullets = normalized.addBullets.length > 0;
+    const hasNote = normalized.jobNote.trim().length > 0;
+    const hasStructured = hasSkills || hasCategories || hasBullets || hasNote;
+
+    return (
+      <div className="mt-2 space-y-3">
+        {hasCategories && (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested categories</div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => applySuggestion({ addCategories: normalized.addCategories })}
+                  disabled={normalized.addCategories.length === 0}
+                >
+                  Add categories
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {normalized.addCategories.map((cat) => (
+                <Badge
+                  key={cat.id ?? cat.name}
+                  variant="outline"
+                  className="flex items-center gap-1 border-amber-400 text-amber-700"
+                >
+                  <span>{cat.name?.trim() || cat.id || "New category"}</span>
+                  <span className="text-[10px] text-amber-600">(new category)</span>
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+        {hasSkills && (
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested skills</div>
+            <div className="flex flex-wrap gap-2">
+              {normalized.addSkills.map((skill, idx) => (
+                <Badge
+                  key={`${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`}
+                  variant="outline"
+                  className="flex items-center gap-1"
+                  style={getSkillBadgeStyle(skill.name)}
+                >
+                  {skill.name}
+                  {skill.categoryId && <span className="text-[10px] text-muted-foreground">({skill.categoryId})</span>}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+        {hasBullets && (
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested bullets</div>
+            <div className="space-y-2">
+              {normalized.addBullets.map((b, idx) => (
+                <div key={`${b.jobId ?? "job"}-${idx}`} className="rounded-md border border-dashed border-border bg-muted/30 p-2 text-xs">
+                  <div className="font-medium">{b.text}</div>
+                  <div className="text-[11px] text-muted-foreground">jobId: {b.jobId ?? "n/a"}</div>
+                      {b.skills.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {b.skills.map((s) => (
+                            <Badge key={s} variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(s)}>
+                              {s}
+                            </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {hasNote && (
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Job note</div>
+            <div className="rounded-md border border-dashed border-border bg-muted/40 p-2 text-xs leading-relaxed">
+              {normalized.jobNote}
+            </div>
+          </div>
+        )}
+        {normalized.raw && (
+          <details className="rounded-md border border-dashed border-border bg-background p-2 text-[11px]" open={!hasStructured}>
+            <summary className="cursor-pointer text-[10px] uppercase tracking-wide text-muted-foreground">
+              Raw response
+            </summary>
+            <pre className="whitespace-pre-wrap break-words mt-1">
+              {JSON.stringify(normalized.raw ?? suggestionData, null, 2)}
+            </pre>
+          </details>
+        )}
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" onClick={() => applySuggestion(suggestionData)} disabled={!hasStructured}>
+            Apply suggestion
+          </Button>
+        </div>
+      </div>
+    );
   };
 
   useEffect(() => {
@@ -311,6 +743,10 @@ export default function SourceOfTruthPage() {
           <Button variant="ghost" size="icon" onClick={handleDownload}>
             <Download className="h-4 w-4" />
             <span className="sr-only">Download</span>
+          </Button>
+          <Button variant="ghost" size="icon" onClick={handleSave} disabled={saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            <span className="sr-only">Save</span>
           </Button>
           <Button variant="ghost" size="icon" onClick={() => setChatOpen(true)}>
             <MessageSquare className="h-4 w-4" />
@@ -372,31 +808,152 @@ export default function SourceOfTruthPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Skills</CardTitle>
+            <Button variant="ghost" size="icon" onClick={() => setCategoryModalOpen(true)} aria-label="Add category">
+              <Plus className="h-4 w-4" />
+            </Button>
           </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {Object.entries(data.skills ?? {}).map(([category, skills]) => (
-              <div key={category} className="space-y-1">
-                <div className="text-muted-foreground text-xs uppercase tracking-wide">{category}</div>
-                <div className="flex flex-wrap gap-2">
-                  {skills.map((skill: string) => (
-                    <Badge key={skill} variant="outline" className={`flex items-center gap-1 ${findColorClass(skill)}`}>
-                      <span>{skill}</span>
-                    </Badge>
-                  ))}
+          <CardContent className="space-y-4 text-sm">
+            {fullSnapshot.categories.map((category) => {
+              const categoryHighlighted = highlightState.categoryIds.has(category.id);
+              const categoryColor = getCategoryColor(category.name);
+              return (
+                <div key={category.id} className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`text-muted-foreground text-xs uppercase tracking-wide ${
+                        categoryHighlighted ? "text-amber-600 font-semibold" : ""
+                      }`}
+                    >
+                      {category.name}
+                      {categoryHighlighted && <span className="ml-2 text-[10px] text-amber-600">(new)</span>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Change color for ${category.name}`}
+                          onClick={() =>
+                            setCategoryColorPicker((prev) => (prev === category.name ? null : category.name))
+                          }
+                          className="h-6 w-6 rounded-full border border-border p-0"
+                          style={{ backgroundColor: categoryColor }}
+                        />
+                        {categoryColorPicker === category.name && (
+                          <div className="absolute right-0 mt-2 flex flex-wrap gap-2 rounded-md border bg-background p-2 shadow-md z-10">
+                            {CATEGORY_COLORS.map((color) => (
+                              <button
+                                key={color}
+                                aria-label={`Set ${category.name} color ${color}`}
+                                className="h-6 w-6 rounded-full border border-border"
+                                style={{ backgroundColor: color }}
+                                onClick={() => setCategoryColor(category.name, color)}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${category.name}`}
+                        onClick={() => handleRemoveCategory(category.name)}
+                        className="h-7 w-7 rounded-full"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {category.skills.map((skill: string) => {
+                      const skillKey = `${category.id}::${skill}`;
+                      const highlighted =
+                        categoryHighlighted || highlightState.skillKeys.has(skillKey);
+                      return (
+                        <Badge
+                          key={skill}
+                          variant="outline"
+                          className={`flex items-center gap-1 ${highlighted ? "ring-2 ring-amber-500" : ""}`}
+                          style={getSkillBadgeStyle(skill)}
+                        >
+                          <span>{skill}</span>
+                          {highlighted && <span className="text-[10px] text-amber-700">new</span>}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove ${skill}`}
+                            onClick={() => handleRemoveSkillFromCategory(category.name, skill)}
+                            className="h-5 w-5 p-0 hover:bg-transparent"
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </Badge>
+                      );
+                    })}
+                    <div className="flex items-center gap-2">
+                      {categorySkillAdder[category.name] !== undefined && (
+                        <div className="flex items-center gap-2 rounded-full border border-dashed border-border px-3 py-1.5 shadow-sm bg-background">
+                          <Input
+                            placeholder="Add skill"
+                            value={categorySkillAdder[category.name] ?? ""}
+                            onChange={(e) =>
+                              setCategorySkillAdder((prev) => ({ ...prev, [category.name]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleAddSkillsToCategory(category.name, [categorySkillAdder[category.name] ?? ""]);
+                              }
+                              if (e.key === "Escape") {
+                                setCategorySkillAdder((prev) => ({ ...prev, [category.name]: undefined }));
+                              }
+                            }}
+                            className="h-8 w-40 border-0 px-0 text-sm shadow-none focus-visible:ring-0"
+                          />
+                          <Button
+                            size="icon"
+                            variant="secondary"
+                            onClick={() => handleAddSkillsToCategory(category.name, [categorySkillAdder[category.name] ?? ""])}
+                            disabled={!categorySkillAdder[category.name]?.trim()}
+                            className="h-8 w-8 rounded-full"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Add skill to ${category.name}`}
+                        onClick={() =>
+                          setCategorySkillAdder((prev) => ({
+                            ...prev,
+                            [category.name]: prev[category.name] === undefined ? "" : prev[category.name],
+                          }))
+                        }
+                        className="h-8 w-8 rounded-full"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Jobs</CardTitle>
+            <Button variant="ghost" size="icon" onClick={() => setJobModalOpen(true)} aria-label="Add job">
+              <Plus className="h-4 w-4" />
+            </Button>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            {(data.jobs ?? []).map((job: any, idx: number) => (
+            {(fullSnapshot.jobs ?? []).map((job: any, idx: number) => (
               <div key={idx} className="space-y-2 border-b border-dashed border-border pb-3">
                 <div className="flex items-center justify-between">
                   <div>
@@ -410,21 +967,97 @@ export default function SourceOfTruthPage() {
                   </Button>
                 </div>
                 {openJobs[idx] && (
-                  <div className="space-y-2">
-                    {(job.bullets ?? []).map((b: any, bIdx: number) => (
-                      <div key={bIdx} className="rounded-md border border-dashed border-border p-2 text-sm">
-                        <div>{b.text}</div>
-                        {b.skills && (
-                          <div className="flex flex-wrap gap-2 mt-1">
-                            {b.skills.map((s: string) => (
-                              <Badge key={s} variant="outline" className={findColorClass(s)}>
-                                {s}
-                              </Badge>
-                            ))}
+                  <div className="space-y-3">
+                    {(job.bullets ?? []).map((b: any, bIdx: number) => {
+                      const jobKey = job.id ?? String(idx);
+                      const bulletKey = b.id ?? String(bIdx);
+                      const bulletHighlighted = b.id && highlightState.bulletIds.has(b.id);
+                      return (
+                        <div
+                          key={b.id ?? bIdx}
+                          className={`rounded-md border border-dashed border-border p-2 text-sm ${
+                            bulletHighlighted ? "border-amber-400 bg-amber-50" : ""
+                          }`}
+                        >
+                          <div>{b.text}</div>
+                          {b.skills && (
+                            <div className="flex flex-wrap gap-2 mt-1">
+                              {b.skills.map((s: string) => (
+                                <Badge key={s} variant="outline" style={getSkillBadgeStyle(s)}>
+                                  {s}
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Remove skill ${s}`}
+                                    onClick={() => handleRemoveSkillFromBullet(jobKey, bulletKey, s)}
+                                    className="h-5 w-5 p-0 hover:bg-transparent"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </Button>
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                          {bulletHighlighted && <div className="text-[10px] text-amber-700 mt-1">AI suggested</div>}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {bulletSkillAdder[bulletKey] !== undefined && (
+                              <div className="flex items-center gap-2 rounded-full border border-dashed border-border px-3 py-1.5 shadow-sm bg-background">
+                                <Input
+                                  placeholder="Add skill"
+                                  value={bulletSkillAdder[bulletKey] ?? ""}
+                                  onChange={(e) =>
+                                    setBulletSkillAdder((prev) => ({ ...prev, [bulletKey]: e.target.value }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      handleAddBulletSkills(jobKey, bulletKey, [bulletSkillAdder[bulletKey] ?? ""]);
+                                    }
+                                    if (e.key === "Escape") {
+                                      setBulletSkillAdder((prev) => ({ ...prev, [bulletKey]: undefined }));
+                                    }
+                                  }}
+                                  className="h-8 w-40 border-0 px-0 text-sm shadow-none focus-visible:ring-0"
+                                />
+                                <Button
+                                  size="icon"
+                                  variant="secondary"
+                                  onClick={() => handleAddBulletSkills(jobKey, bulletKey, [bulletSkillAdder[bulletKey] ?? ""])}
+                                  disabled={!bulletSkillAdder[bulletKey]?.trim()}
+                                  className="h-8 w-8 rounded-full"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Add skill to bullet"
+                              onClick={() =>
+                                setBulletSkillAdder((prev) => ({
+                                  ...prev,
+                                  [bulletKey]: prev[bulletKey] === undefined ? "" : prev[bulletKey],
+                                }))
+                              }
+                              className="h-8 w-8 rounded-full"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </Button>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
+                    <div className="flex justify-center">
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        onClick={() => openBulletModalForJob(job.id ?? String(idx), idx)}
+                        aria-label="Add bullet"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -443,6 +1076,113 @@ export default function SourceOfTruthPage() {
           </CardContent>
         </Card>
       </div>
+      <Dialog open={categoryModalOpen} onOpenChange={setCategoryModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add skill category</DialogTitle>
+            <DialogDescription>Provide a category name and optional comma-separated skills.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <Input
+              placeholder="Category name"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+            />
+            <Input
+              placeholder="Skills (comma separated)"
+              value={newCategorySkills}
+              onChange={(e) => setNewCategorySkills(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCategoryModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={submitAddCategory} disabled={!newCategoryName.trim()}>
+              Add category
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={jobModalOpen} onOpenChange={setJobModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add job</DialogTitle>
+            <DialogDescription>Enter the role details to add a new job.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <Input
+              placeholder="Title"
+              value={newJobForm.title}
+              onChange={(e) => setNewJobForm((prev) => ({ ...prev, title: e.target.value }))}
+            />
+            <Input
+              placeholder="Company"
+              value={newJobForm.company}
+              onChange={(e) => setNewJobForm((prev) => ({ ...prev, company: e.target.value }))}
+            />
+            <Input
+              placeholder="Timeframe (e.g. 2022–Present)"
+              value={newJobForm.timeframe}
+              onChange={(e) => setNewJobForm((prev) => ({ ...prev, timeframe: e.target.value }))}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setJobModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={submitAddJob} disabled={!newJobForm.title.trim() || !newJobForm.company.trim()}>
+              Add job
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(bulletModalJobId)} onOpenChange={(open) => setBulletModalJobId(open ? bulletModalJobId : null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add bullet</DialogTitle>
+            <DialogDescription>
+              {activeBulletJob ? `${activeBulletJob.title} — ${activeBulletJob.company}` : "Select a job to add a bullet."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Textarea
+              placeholder="What did you accomplish?"
+              value={bulletForm.text}
+              onChange={(e) =>
+                setJobBulletInputs((prev) => ({
+                  ...prev,
+                  [bulletModalJobId ?? ""]: { ...(prev[bulletModalJobId ?? ""] ?? { skills: "" }), text: e.target.value },
+                }))
+              }
+              rows={4}
+            />
+            <Input
+              placeholder="Skills for this bullet (comma separated)"
+              value={bulletForm.skills}
+              onChange={(e) =>
+                setJobBulletInputs((prev) => ({
+                  ...prev,
+                  [bulletModalJobId ?? ""]: { ...(prev[bulletModalJobId ?? ""] ?? { text: "" }), skills: e.target.value },
+                }))
+              }
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulletModalJobId(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={submitAddBullet}
+              disabled={!bulletModalJobId || !jobBulletInputs[bulletModalJobId]?.text?.trim()}
+            >
+              Add bullet
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Sheet open={chatOpen} onOpenChange={setChatOpen}>
         <SheetContent side="right" className="w-full sm:max-w-md" hideOverlay>
           <SheetHeader>
@@ -461,13 +1201,7 @@ export default function SourceOfTruthPage() {
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{m.text}</div>
-                  {m.suggestionData && (
-                    <div className="mt-2 flex gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => applySuggestion(m.suggestionData)}>
-                        Apply suggestion
-                      </Button>
-                    </div>
-                  )}
+                  {m.suggestionData && renderSuggestionDetails(m.suggestionData)}
                 </div>
               ))}
               {chatLoading && (
@@ -478,21 +1212,23 @@ export default function SourceOfTruthPage() {
               )}
             </div>
             <div className="flex flex-col gap-2 border-t pt-2">
-              <Textarea
-                placeholder="Ask the assistant..."
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                className="text-sm"
-                rows={3}
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setChatOpen(false)}>
-                  Close
-                </Button>
-                <Button onClick={sendChat} disabled={chatLoading || !chatInput.trim()}>
-                  {chatLoading ? "Sending..." : "Send"}
-                </Button>
-              </div>
+              <form onSubmit={sendChat} className="flex flex-col gap-2">
+                <Textarea
+                  placeholder="Ask the assistant..."
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  className="text-sm"
+                  rows={3}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setChatOpen(false)}>
+                    Close
+                  </Button>
+                  <Button type="submit" disabled={chatLoading || !chatInput.trim()}>
+                    {chatLoading ? "Sending..." : "Send"}
+                  </Button>
+                </div>
+              </form>
             </div>
           </div>
         </SheetContent>

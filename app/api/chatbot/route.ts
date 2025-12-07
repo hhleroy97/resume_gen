@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { loadResumeData } from "../../../lib/resume-data";
+import { normalizeSuggestionData } from "../../../lib/source-suggestions";
 
 const apiKey = process.env.OPENAI_API_KEY || process.env.OPEN_API_KEY;
 const openai = apiKey
@@ -13,8 +14,8 @@ type ChatMode = "resume" | "source" | "hydrate";
 
 const systemPrompt = `You help tailor resumes and source-of-truth skill data.
 - Source of truth: the provided skills and jobs data. Use ONLY those skills/experiences; do NOT invent or copy text from the job description. The job description is guidance for alignment, not content to paste.
-- When mode=resume, respond with ONLY concise markdown fragments that represent changes (e.g., 3-6 bullet deltas or short heading + bullets). Do NOT return the full resume. No code fences. Do not repeat unchanged sections. Keep it short and additive, drawing from the source-of-truth data.
-- When mode=source, suggest structured changes: addSkills (array of strings), jobNote (string).
+- When mode=resume, respond with ONLY concise markdown fragments that represent changes: 3-6 bullet deltas or a short heading + bullets, ≤120 words total. No prose. No code fences. Do not repeat unchanged sections. Keep it short and additive, drawing from the source-of-truth data.
+- When mode=source, respond ONLY with JSON: {"addCategories":[{"id":"cat-new","name":"New Category"}],"addSkills":[{"categoryId":"cat-data","name":"New Skill"}],"addBullets":[{"jobId":"job-123","text":"...","skills":["Skill1"]}],"jobNote":""}. Arrays are optional. Reuse provided IDs; if proposing new items, include a new id. Do NOT invent companies/roles; only add bullets to provided jobs.
 - When mode=hydrate, return a minimal JSON resume object using ONLY the source-of-truth jobs/skills. Do NOT invent new jobs/employers/skills. Structure:
   {
     "skills": ["skill1", "skill2"],
@@ -71,10 +72,19 @@ export async function POST(req: Request) {
   ];
 
   try {
+    const maxTokens =
+      mode === "hydrate" ? 1500 : mode === "resume" ? 320 : 400;
+
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
       temperature: mode === "hydrate" ? 0.1 : 0.3,
-      max_tokens: mode === "hydrate" ? 1500 : 500,
+      max_tokens: maxTokens,
+      response_format:
+        mode === "source"
+          ? { type: "json_object" }
+          : mode === "hydrate"
+            ? { type: "json_object" }
+            : undefined,
       response_format: mode === "hydrate" ? { type: "json_object" } : undefined,
       messages,
     });
@@ -89,7 +99,7 @@ export async function POST(req: Request) {
 
     if (mode === "resume") {
       // Expect concise markdown fragments, not the whole doc
-      const snippet = content?.trim() || "";
+      const snippet = content?.trim().slice(0, 1200) || "";
       return NextResponse.json({
         message: "Proposed resume update (fragment).",
         suggestionMarkdown: snippet,
@@ -163,17 +173,11 @@ export async function POST(req: Request) {
     }
 
     // mode === source
-    let parsed: any = {};
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      // fallback: wrap as note
-      parsed = { jobNote: content };
-    }
+    const normalized = normalizeSuggestionData(content);
 
     return NextResponse.json({
       message: "Proposed source-of-truth update.",
-      suggestionData: parsed,
+      suggestionData: normalized,
     });
   } catch (err) {
     console.error(err);
