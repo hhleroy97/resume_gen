@@ -67,6 +67,11 @@ export default function SourceOfTruthPage() {
   const [categorySkillAdder, setCategorySkillAdder] = useState<Record<string, string | undefined>>({});
   const [bulletSkillAdder, setBulletSkillAdder] = useState<Record<string, string | undefined>>({});
   const [bulletTextDrafts, setBulletTextDrafts] = useState<Record<string, string | undefined>>({});
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<{
+    categories: Set<string>;
+    skills: Set<string>;
+    bullets: Set<string>;
+  }>(() => ({ categories: new Set(), skills: new Set(), bullets: new Set() }));
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [jobModalOpen, setJobModalOpen] = useState(false);
   const [bulletModalJobId, setBulletModalJobId] = useState<string | null>(null);
@@ -712,6 +717,8 @@ export default function SourceOfTruthPage() {
       }));
       return result.data;
     });
+    // Reset dismissed items after applying any suggestion so the next batch is visible
+    setDismissedSuggestions({ categories: new Set(), skills: new Set(), bullets: new Set() });
   };
 
   const renderSuggestionDetails = (suggestionData: any) => {
@@ -722,6 +729,20 @@ export default function SourceOfTruthPage() {
     const hasBullets = normalized.addBullets.length > 0;
     const hasNote = normalized.jobNote.trim().length > 0;
     const hasStructured = hasSkills || hasCategories || hasBullets || hasNote || questions.length > 0;
+
+    const dismissSuggestion = (type: "categories" | "skills" | "bullets", id: string) => {
+      setDismissedSuggestions((prev) => {
+        const next = {
+          categories: new Set(prev.categories),
+          skills: new Set(prev.skills),
+          bullets: new Set(prev.bullets),
+        };
+        next[type].add(id);
+        return next;
+      });
+    };
+
+    const applySingle = (partial: any) => applySuggestion({ ...partial, questions: [] });
 
     return (
       <div className="mt-2 space-y-3">
@@ -754,16 +775,35 @@ export default function SourceOfTruthPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {normalized.addCategories.map((cat) => (
-                <Badge
-                  key={cat.id ?? cat.name}
-                  variant="outline"
-                  className="flex items-center gap-1 border-amber-400 text-amber-700"
-                >
-                  <span>{cat.name?.trim() || cat.id || "New category"}</span>
-                  <span className="text-[10px] text-amber-600">(new category)</span>
-                </Badge>
-              ))}
+              {normalized.addCategories
+                .filter((cat) => !dismissedSuggestions.categories.has(cat.id ?? cat.name ?? "cat"))
+                .map((cat) => {
+                  const catKey = cat.id ?? cat.name ?? "cat";
+                  return (
+                    <div key={catKey} className="flex items-center gap-1">
+                      <Badge variant="outline" className="flex items-center gap-1 border-amber-400 text-amber-700">
+                        <span>{cat.name?.trim() || cat.id || "New category"}</span>
+                        <span className="text-[10px] text-amber-600">(new category)</span>
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => applySingle({ addCategories: [cat] })}
+                        className="h-7 px-2"
+                      >
+                        Add
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => dismissSuggestion("categories", catKey)}
+                        className="h-7 px-2"
+                      >
+                        Skip
+                      </Button>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         )}
@@ -771,17 +811,35 @@ export default function SourceOfTruthPage() {
           <div className="space-y-1">
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested skills</div>
             <div className="flex flex-wrap gap-2">
-              {normalized.addSkills.map((skill, idx) => (
-                <Badge
-                  key={`${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`}
-                  variant="outline"
-                  className="flex items-center gap-1"
-                  style={getSkillBadgeStyle(skill.name)}
-                >
-                  {skill.name}
-                  {skill.categoryId && <span className="text-[10px] text-muted-foreground">({skill.categoryId})</span>}
-                </Badge>
-              ))}
+              {normalized.addSkills
+                .filter((skill) => !dismissedSuggestions.skills.has(`${skill.categoryId ?? "unknown"}-${skill.name}`))
+                .map((skill, idx) => {
+                  const skillKey = `${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`;
+                  return (
+                    <div key={skillKey} className="flex items-center gap-1">
+                      <Badge variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(skill.name)}>
+                        {skill.name}
+                        {skill.categoryId && <span className="text-[10px] text-muted-foreground">({skill.categoryId})</span>}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => applySingle({ addSkills: [skill] })}
+                        className="h-7 px-2"
+                      >
+                        Add
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => dismissSuggestion("skills", `${skill.categoryId ?? "unknown"}-${skill.name}`)}
+                        className="h-7 px-2"
+                      >
+                        Skip
+                      </Button>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         )}
@@ -789,21 +847,46 @@ export default function SourceOfTruthPage() {
           <div className="space-y-1">
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested bullets</div>
             <div className="space-y-2">
-              {normalized.addBullets.map((b, idx) => (
-                <div key={`${b.jobId ?? "job"}-${idx}`} className="rounded-md border border-dashed border-border bg-muted/30 p-2 text-xs">
-                  <div className="font-medium">{b.text}</div>
-                  <div className="text-[11px] text-muted-foreground">jobId: {b.jobId ?? "n/a"}</div>
-                      {b.skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {b.skills.map((s) => (
-                            <Badge key={s} variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(s)}>
-                              {s}
-                            </Badge>
-                      ))}
+              {normalized.addBullets
+                .filter((b, idx) => !dismissedSuggestions.bullets.has(`${b.jobId ?? "job"}-${idx}`))
+                .map((b, idx) => {
+                  const bulletKey = `${b.jobId ?? "job"}-${idx}`;
+                  return (
+                    <div
+                      key={bulletKey}
+                      className="rounded-md border border-dashed border-border bg-muted/30 p-2 text-xs flex flex-col gap-2"
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <div className="font-medium">{b.text}</div>
+                          <div className="text-[11px] text-muted-foreground">jobId: {b.jobId ?? "n/a"}</div>
+                          {b.skills.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {b.skills.map((s) => (
+                                <Badge key={s} variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(s)}>
+                                  {s}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => applySingle({ addBullets: [b] })}
+                            className="h-7 px-2"
+                          >
+                            Add
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => dismissSuggestion("bullets", bulletKey)} className="h-7 px-2">
+                            Skip
+                          </Button>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))}
+                  );
+                })}
             </div>
           </div>
         )}
@@ -1435,8 +1518,16 @@ export default function SourceOfTruthPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        <Sheet open={chatOpen} onOpenChange={setChatOpen}>
-          <SheetContent side="right" className="w-full sm:max-w-md" hideOverlay>
+        <Sheet open={chatOpen} onOpenChange={setChatOpen} modal={false}>
+          <SheetContent
+            side="right"
+            className="w-full sm:max-w-md"
+            hideOverlay
+            onInteractOutside={(event) => {
+              // Keep chat open while allowing interactions elsewhere on the page
+              event.preventDefault();
+            }}
+          >
             <SheetHeader>
               <SheetTitle>AI Assistant</SheetTitle>
             </SheetHeader>
