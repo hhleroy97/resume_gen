@@ -42,7 +42,7 @@ import {
   addSkillsToCategory,
   parseSkillInput,
 } from "../../lib/source-edit";
-  import { resolveBulletLocation, resolveJobIndex } from "../../lib/source-resolution";
+import { resolveBulletLocation, resolveJobIndex } from "../../lib/source-resolution";
 import jobsData from "../../jobs-w-skills.json";
 
 export default function SourceOfTruthPage() {
@@ -673,6 +673,7 @@ export default function SourceOfTruthPage() {
     const prompt = chatInput.trim();
     if (!prompt) return;
     console.info("[source-of-truth] sendChat", { prompt });
+    const history = chatMessages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     const next = [...chatMessages, { role: "user" as const, text: prompt }];
     setChatMessages(next);
     setChatInput("");
@@ -683,7 +684,7 @@ export default function SourceOfTruthPage() {
       const res = await fetch("/api/chatbot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "source", prompt, data: snapshot }),
+        body: JSON.stringify({ mode: "source", prompt, data: snapshot, history }),
       });
       const json = await res.json();
       const suggestionData = json.suggestionData;
@@ -715,14 +716,28 @@ export default function SourceOfTruthPage() {
 
   const renderSuggestionDetails = (suggestionData: any) => {
     const normalized = normalizeSuggestionData(suggestionData?.raw ?? suggestionData);
+    const questions = normalized.questions ?? [];
     const hasSkills = normalized.addSkills.length > 0;
     const hasCategories = normalized.addCategories.length > 0;
     const hasBullets = normalized.addBullets.length > 0;
     const hasNote = normalized.jobNote.trim().length > 0;
-    const hasStructured = hasSkills || hasCategories || hasBullets || hasNote;
+    const hasStructured = hasSkills || hasCategories || hasBullets || hasNote || questions.length > 0;
 
     return (
       <div className="mt-2 space-y-3">
+        {questions.length > 0 && (
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Clarifying questions</div>
+            <ul className="list-disc space-y-1 pl-4 text-sm">
+              {questions.map((q, idx) => (
+                <li key={idx} className="text-foreground">
+                  {q}
+                </li>
+              ))}
+            </ul>
+            <div className="text-[11px] text-muted-foreground">Answer these in chat to refine suggestions.</div>
+          </div>
+        )}
         {hasCategories && (
           <div className="space-y-1">
             <div className="flex items-center justify-between">

@@ -53,6 +53,7 @@ export type NormalizedSuggestion = {
   addCategories: Array<{ id?: string; name: string }>;
   addBullets: Array<{ jobId?: string; text: string; skills: string[] }>;
   jobNote: string;
+  questions: string[];
   raw: any;
 };
 
@@ -193,7 +194,7 @@ const normalizeResumeLike = (input: any): NormalizedSuggestion | null => {
 
 export const normalizeSuggestionData = (input: any): NormalizedSuggestion => {
   const raw = input;
-  if (!input) return { addSkills: [], addCategories: [], addBullets: [], jobNote: "", raw };
+  if (!input) return { addSkills: [], addCategories: [], addBullets: [], jobNote: "", questions: [], raw };
 
   // If the model returns JSON as a string, try to parse it first.
   if (typeof input === "string") {
@@ -205,7 +206,7 @@ export const normalizeSuggestionData = (input: any): NormalizedSuggestion => {
         // fall through to treat as job note
       }
     }
-    return { addSkills: [], addCategories: [], addBullets: [], jobNote: input, raw };
+    return { addSkills: [], addCategories: [], addBullets: [], jobNote: input, questions: [], raw };
   }
 
   const addSkills = Array.isArray(input.addSkills)
@@ -239,6 +240,10 @@ export const normalizeSuggestionData = (input: any): NormalizedSuggestion => {
     : [];
 
   const jobNoteRaw = typeof input.jobNote === "string" ? input.jobNote : "";
+  const questions =
+    Array.isArray(input.questions) && input.questions.length
+      ? input.questions.map((q: any) => cleanString(q)).filter((q: string) => q.length > 0)
+      : [];
   let jobNote = jobNoteRaw;
 
   // Attempt to parse JSON in jobNote if it looks like codefenced/JSON content.
@@ -265,11 +270,11 @@ export const normalizeSuggestionData = (input: any): NormalizedSuggestion => {
   if (!addSkills.length && !addCategories.length && !addBullets.length) {
     const resumeLike = normalizeResumeLike(input);
     if (resumeLike) {
-      return { ...resumeLike, raw };
+      return { ...resumeLike, questions, raw };
     }
   }
 
-  return { addSkills, addCategories, addBullets, jobNote, raw };
+  return { addSkills, addCategories, addBullets, jobNote, questions, raw };
 };
 
 export const applySuggestionData = (

@@ -15,7 +15,7 @@ type ChatMode = "resume" | "source" | "hydrate";
 const systemPrompt = `You help tailor resumes and source-of-truth skill data.
 - Source of truth: the provided skills and jobs data. Use ONLY those skills/experiences; do NOT invent or copy text from the job description. The job description is guidance for alignment, not content to paste.
 - When mode=resume, respond with ONLY concise markdown fragments that represent changes: 3-6 bullet deltas or a short heading + bullets, ≤120 words total. No prose. No code fences. Do not repeat unchanged sections. Keep it short and additive, drawing from the source-of-truth data.
-- When mode=source, respond ONLY with JSON: {"addCategories":[{"id":"cat-new","name":"New Category"}],"addSkills":[{"categoryId":"cat-data","name":"New Skill"}],"addBullets":[{"jobId":"job-123","text":"...","skills":["Skill1"]}],"jobNote":""}. Arrays are optional. Reuse provided IDs; if proposing new items, include a new id. Do NOT invent companies/roles; only add bullets to provided jobs.
+- When mode=source, respond ONLY with JSON: {"addCategories":[{"id":"cat-new","name":"New Category"}],"addSkills":[{"categoryId":"cat-data","name":"New Skill"}],"addBullets":[{"jobId":"job-123","text":"...","skills":["Skill1"]}],"jobNote":"","questions":["..."]}. Arrays are optional. Reuse provided IDs; if proposing new items, include a new id. Do NOT invent companies/roles; only add bullets to provided jobs. If job/category/skill targeting is ambiguous, prefer returning concise clarifying questions in "questions" and keep add* arrays empty; otherwise propose specific adds.
 - When mode=hydrate, return a minimal JSON resume object using ONLY the source-of-truth jobs/skills. Do NOT invent new jobs/employers/skills. Structure:
   {
     "skills": ["skill1", "skill2"],
@@ -40,6 +40,12 @@ export async function POST(req: Request) {
   const markdown: string = body?.markdown ?? "";
   const jobDescription: string = body?.jobDescription ?? "";
   const sourceData = body?.data;
+  const history: Array<{ role: "user" | "assistant"; text: string }> = Array.isArray(body?.history)
+    ? body.history
+        .map((m: any) => ({ role: m?.role, text: m?.text }))
+        .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
+        .slice(-8)
+    : [];
 
   if (!openai) {
     return NextResponse.json(
@@ -57,14 +63,21 @@ export async function POST(req: Request) {
     return JSON.stringify(source, null, 2);
   };
 
+  const formatHistory = () => {
+    if (!history.length) return "None";
+    return history
+      .map((m) => `${m.role}: ${m.text?.slice(0, 400) ?? ""}`)
+      .join("\n");
+  };
+
   const userContent =
     mode === "resume"
-      ? `Guidance (job description, do NOT copy text):\n${jobDescription}\n\nCurrent resume markdown:\n${markdown}\n\nFull source-of-truth data (do not truncate, only use what is here):\n${summarizeSource()}\n\nUser request:\n${prompt}`
+      ? `Guidance (job description, do NOT copy text):\n${jobDescription}\n\nCurrent resume markdown:\n${markdown}\n\nFull source-of-truth data (do not truncate, only use what is here):\n${summarizeSource()}\n\nRecent chat history:\n${formatHistory()}\n\nUser request:\n${prompt}`
       : `Current source data (skills/jobs):\n${JSON.stringify(
           source ?? {},
           null,
           2
-        )}\n\nUser request:\n${prompt}\n\nHydrate requirements: always return at least 1 experience (from source bullets) and 3 skills if available; only return resume:null if both jobs and skills are absent in source.`;
+        )}\n\nRecent chat history:\n${formatHistory()}\n\nUser request:\n${prompt}\n\nHydrate requirements: always return at least 1 experience (from source bullets) and 3 skills if available; only return resume:null if both jobs and skills are absent in source.`;
 
   const messages = [
     { role: "system" as const, content: systemPrompt },
@@ -73,7 +86,7 @@ export async function POST(req: Request) {
 
   try {
     const maxTokens =
-      mode === "hydrate" ? 1500 : mode === "resume" ? 320 : 400;
+      mode === "hydrate" ? 1500 : mode === "resume" ? 320 : 900;
 
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
@@ -85,7 +98,6 @@ export async function POST(req: Request) {
           : mode === "hydrate"
             ? { type: "json_object" }
             : undefined,
-      response_format: mode === "hydrate" ? { type: "json_object" } : undefined,
       messages,
     });
 
