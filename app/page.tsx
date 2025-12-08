@@ -457,8 +457,10 @@ export default function Home() {
       </div>
       <div className={`relative z-10 flex flex-col gap-6 transition-all duration-200 ${chatOpen ? "md:pr-[340px]" : ""}`}>
       <header
-        className={`sticky top-0 z-30 flex items-start justify-between gap-4 bg-background/80 backdrop-blur px-3 py-2 transition-all ${
-          scrolled ? "shadow-sm rounded-full mt-2 max-w-5xl w-[94%] mx-auto border border-border" : "rounded-none border-b w-full max-w-none"
+        className={`sticky top-2 z-30 flex items-start justify-between gap-4 bg-background/80 backdrop-blur px-3 py-2 transition-all ${
+          scrolled
+            ? "rounded-full mt-2 max-w-5xl w-[94%] mx-auto border border-border shadow-sm"
+            : "w-full max-w-none border-b border-border rounded-full"
         }`}
       >
         <div className="flex items-center gap-3">

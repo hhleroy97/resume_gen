@@ -76,17 +76,6 @@
       "Roadmapping",
       "Team Leadership & Coordination",
       "Technical Documentation"
-    ],
-    "Test": [
-      "test1",
-      "test2",
-      "test3",
-      "wdwdw",
-      "test5",
-      "test6"
-    ],
-    "test": [
-      "test"
     ]
   },
   "jobs": [
@@ -589,26 +578,8 @@
           ]
         }
       ]
-    },
-    {
-      "id": "job-test-16db",
-      "title": "test",
-      "company": "test",
-      "timeframe": "test",
-      "bullets": [
-        {
-          "id": "b-job-test-16db-0-daf1",
-          "text": "aegafewfe",
-          "skills": [
-            "aegaeg"
-          ],
-          "tags": []
-        }
-      ]
     }
   ],
-  "__categoryIds": {
-    "Test": "cat-test-b14d",
-    "test": "cat-test-0799"
-  }
+  "__categoryIds": {},
+  "__categoryColors": {}
 }
