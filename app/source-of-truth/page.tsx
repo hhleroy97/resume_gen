@@ -42,6 +42,7 @@ import {
   addSkillsToCategory,
   parseSkillInput,
 } from "../../lib/source-edit";
+  import { resolveBulletLocation, resolveJobIndex } from "../../lib/source-resolution";
 import jobsData from "../../jobs-w-skills.json";
 
 export default function SourceOfTruthPage() {
@@ -65,6 +66,7 @@ export default function SourceOfTruthPage() {
   const [jobBulletInputs, setJobBulletInputs] = useState<Record<string, { text: string; skills: string }>>({});
   const [categorySkillAdder, setCategorySkillAdder] = useState<Record<string, string | undefined>>({});
   const [bulletSkillAdder, setBulletSkillAdder] = useState<Record<string, string | undefined>>({});
+  const [bulletTextDrafts, setBulletTextDrafts] = useState<Record<string, string | undefined>>({});
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [jobModalOpen, setJobModalOpen] = useState(false);
   const [bulletModalJobId, setBulletModalJobId] = useState<string | null>(null);
@@ -258,6 +260,8 @@ export default function SourceOfTruthPage() {
     };
   };
 
+  const formatSkillLabel = (skill: string) => skill.replace(/_/g, " ").trim();
+
   const handleRemoveCategory = (categoryName: string) => {
     setData((prev) => {
       const { [categoryName]: _, ...restSkills } = prev.skills ?? {};
@@ -281,11 +285,9 @@ export default function SourceOfTruthPage() {
   const handleRemoveSkillFromBullet = (jobId: string, bulletId: string, skill: string) => {
     setData((prev) => {
       const jobs = [...(prev.jobs ?? [])];
-      const jobIndex = jobs.findIndex((j, idx) => j.id === jobId || String(idx) === jobId);
-      if (jobIndex === -1) return prev;
+      const { jobIndex, bulletIndex } = resolveBulletLocation(jobId, bulletId, jobs, fullSnapshot.meta);
+      if (jobIndex === -1 || bulletIndex === -1) return prev;
       const bullets = [...(jobs[jobIndex].bullets ?? [])];
-      const bulletIndex = bullets.findIndex((b, idx) => b.id === bulletId || String(idx) === bulletId);
-      if (bulletIndex === -1) return prev;
       const nextSkills = (bullets[bulletIndex].skills ?? []).filter((s) => s !== skill);
       bullets[bulletIndex] = { ...bullets[bulletIndex], skills: nextSkills };
       jobs[jobIndex] = { ...jobs[jobIndex], bullets };
@@ -297,11 +299,9 @@ export default function SourceOfTruthPage() {
   const handleRemoveBullet = (jobId: string, bulletId: string) => {
     setData((prev) => {
       const jobs = [...(prev.jobs ?? [])];
-      const jobIndex = jobs.findIndex((j, idx) => j.id === jobId || String(idx) === jobId);
-      if (jobIndex === -1) return prev;
+      const { jobIndex, bulletIndex } = resolveBulletLocation(jobId, bulletId, jobs, fullSnapshot.meta);
+      if (jobIndex === -1 || bulletIndex === -1) return prev;
       const bullets = [...(jobs[jobIndex].bullets ?? [])];
-      const bulletIndex = bullets.findIndex((b, idx) => b.id === bulletId || String(idx) === bulletId);
-      if (bulletIndex === -1) return prev;
       bullets.splice(bulletIndex, 1);
       jobs[jobIndex] = { ...jobs[jobIndex], bullets };
       return { ...prev, jobs };
@@ -311,7 +311,25 @@ export default function SourceOfTruthPage() {
       delete next[bulletId];
       return next;
     });
+    setBulletTextDrafts((prev) => {
+      const next = { ...prev };
+      delete next[bulletId];
+      return next;
+    });
     sonner.success("Bullet removed");
+  };
+
+  const handleUpdateBulletText = (jobId: string, bulletId: string, text: string) => {
+    setBulletTextDrafts((prev) => ({ ...prev, [bulletId]: text }));
+    setData((prev) => {
+      const jobs = [...(prev.jobs ?? [])];
+      const { jobIndex, bulletIndex } = resolveBulletLocation(jobId, bulletId, jobs, fullSnapshot.meta);
+      if (jobIndex === -1 || bulletIndex === -1) return prev;
+      const bullets = [...(jobs[jobIndex].bullets ?? [])];
+      bullets[bulletIndex] = { ...bullets[bulletIndex], text };
+      jobs[jobIndex] = { ...jobs[jobIndex], bullets };
+      return { ...prev, jobs };
+    });
   };
 
   const handleRemoveJob = (jobId: string, idx: number) => {
@@ -433,7 +451,7 @@ export default function SourceOfTruthPage() {
     try {
       setData((prev) => {
         const jobs = prev.jobs ?? [];
-        const jobIndex = jobs.findIndex((job, idx) => job.id === jobId || String(idx) === jobId);
+        const jobIndex = resolveJobIndex(jobId, jobs, fullSnapshot.meta?.jobIndexById);
         console.info("[addJobBullet] incoming", { jobId, jobIndex, totalJobs: jobs.length, form });
         if (jobIndex === -1) {
           missing = true;
@@ -474,20 +492,21 @@ export default function SourceOfTruthPage() {
     }
     // Guard against stale references before calling the helper
     const jobs = data.jobs ?? [];
-    const jobIndex = jobs.findIndex((job, idx) => job.id === jobId || String(idx) === jobId);
-    console.info("[addBulletSkills] incoming", { jobId, bulletId, jobIndex, totalJobs: jobs.length, skills: validated });
-    if (jobIndex === -1) {
-      sonner.error("Job not found. Refresh and try again.");
+    const { jobIndex, bulletIndex } = resolveBulletLocation(jobId, bulletId, jobs, fullSnapshot.meta);
+    console.info("[addBulletSkills] incoming", {
+      jobId,
+      bulletId,
+      jobIndex,
+      bulletIndex,
+      totalJobs: jobs.length,
+      skills: validated,
+    });
+    if (jobIndex === -1 || bulletIndex === -1) {
+      sonner.error("Job or bullet not found. Refresh and try again.");
       return false;
     }
     const resolvedJobId = jobs[jobIndex].id || String(jobIndex);
     const bullets = jobs[jobIndex].bullets ?? [];
-    const bulletIndex = bullets.findIndex((b, idx) => b.id === bulletId || String(idx) === bulletId);
-    console.info("[addBulletSkills] bullet lookup", { bulletId, bulletIndex, bulletCount: bullets.length, resolvedJobId });
-    if (bulletIndex === -1) {
-      sonner.error("Bullet not found. Refresh and try again.");
-      return false;
-    }
     const resolvedBulletId = bullets[bulletIndex].id || String(bulletIndex);
 
     try {
@@ -939,16 +958,12 @@ export default function SourceOfTruthPage() {
                 const categoryHighlighted = highlightState.categoryIds.has(category.id);
                 const categoryColor = getCategoryColor(category.name);
                 return (
-                  <div key={category.id} className="space-y-2">
+                  <div
+                    key={category.id}
+                    className="space-y-2 rounded-md border bg-background/60 p-3 shadow-sm"
+                    style={{ borderColor: categoryColor }}
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <div
-                        className={`text-muted-foreground text-xs uppercase tracking-wide ${
-                          categoryHighlighted ? "text-amber-600 font-semibold" : ""
-                        }`}
-                      >
-                        {category.name}
-                        {categoryHighlighted && <span className="ml-2 text-[10px] text-amber-600">(new)</span>}
-                      </div>
                       <div className="flex items-center gap-2">
                         <div className="relative">
                           <Button
@@ -975,6 +990,16 @@ export default function SourceOfTruthPage() {
                             </div>
                           )}
                         </div>
+                        <div
+                          className={`flex items-center gap-2 rounded-full border border-dashed border-border bg-muted/60 px-3 py-1 text-sm font-semibold leading-tight ${
+                            categoryHighlighted ? "text-amber-700" : "text-foreground"
+                          }`}
+                        >
+                          <span>{formatSkillLabel(category.name)}</span>
+                          {categoryHighlighted && <span className="ml-2 text-[10px] text-amber-600">(new)</span>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
                         <Button
                           variant="ghost"
                           size="icon"
@@ -995,10 +1020,10 @@ export default function SourceOfTruthPage() {
                           <Badge
                             key={skill}
                             variant="outline"
-                            className={`flex items-center gap-1 ${highlighted ? "ring-2 ring-amber-500" : ""}`}
+                            className={`flex items-center gap-1 pr-0 ${highlighted ? "ring-2 ring-amber-500" : ""}`}
                             style={getSkillBadgeStyle(skill)}
                           >
-                            <span>{skill}</span>
+                            <span>{formatSkillLabel(skill)}</span>
                             {highlighted && <span className="text-[10px] text-amber-700">new</span>}
                             <Button
                               variant="ghost"
@@ -1130,12 +1155,18 @@ export default function SourceOfTruthPage() {
                         return (
                           <div
                             key={b.id ?? bIdx}
-                            className={`rounded-md border border-dashed border-border p-2 text-sm ${
-                              bulletHighlighted ? "border-amber-400 bg-amber-50" : ""
+                            className={`rounded-md border border-border bg-background/80 p-3 text-sm shadow-sm ${
+                              bulletHighlighted ? "border-amber-400 bg-amber-50 shadow-md" : ""
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="flex-1">{b.text}</div>
+                              <Textarea
+                                aria-label="Edit bullet text"
+                                value={bulletTextDrafts[bulletKey] ?? b.text ?? ""}
+                                onChange={(e) => handleUpdateBulletText(jobKey, bulletKey, e.target.value)}
+                                rows={2}
+                                className="flex-1 min-h-[64px] resize-none text-sm"
+                              />
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1149,8 +1180,8 @@ export default function SourceOfTruthPage() {
                             {b.skills && (
                               <div className="flex flex-wrap gap-2 mt-1">
                                 {b.skills.map((s: string) => (
-                                  <Badge key={s} variant="outline" style={getSkillBadgeStyle(s)}>
-                                    {s}
+                                  <Badge key={s} variant="outline" style={getSkillBadgeStyle(s)} className="pr-0">
+                                    {formatSkillLabel(s)}
                                     <Button
                                       variant="ghost"
                                       size="icon"
@@ -1167,32 +1198,65 @@ export default function SourceOfTruthPage() {
                             {bulletHighlighted && <div className="text-[10px] text-amber-700 mt-1">AI suggested</div>}
                             <div className="mt-2 flex flex-wrap items-center gap-2">
                               {availableForBullet.length > 0 ? (
-                                <div className="flex items-center gap-2 rounded-full border border-dashed border-border px-3 py-1.5 shadow-sm bg-background">
-                                  <Input
-                                    aria-label="Select or type a skill"
-                                    list={`skill-options-${jobKey}-${bulletKey}`}
-                                    value={bulletSkillAdder[bulletKey] ?? ""}
-                                    onChange={(e) =>
-                                      setBulletSkillAdder((prev) => ({ ...prev, [bulletKey]: e.target.value }))
-                                    }
-                                    placeholder="Add skill..."
-                                    className="h-8 min-w-[180px] rounded-full border-0 px-0 text-sm shadow-none focus-visible:ring-0"
-                                  />
-                                  <datalist id={`skill-options-${jobKey}-${bulletKey}`}>
-                                    {availableForBullet.map((skill) => (
-                                      <option key={`${bulletKey}-${skill}`} value={skill} />
-                                    ))}
-                                  </datalist>
+                                bulletSkillAdder[bulletKey] !== undefined ? (
+                                  <div className="flex items-center gap-2 rounded-full border border-dashed border-border px-3 py-1.5 shadow-sm bg-background">
+                                    <Input
+                                      aria-label="Select or type a skill"
+                                      list={`skill-options-${jobKey}-${bulletKey}`}
+                                      value={bulletSkillAdder[bulletKey] ?? ""}
+                                      onChange={(e) =>
+                                        setBulletSkillAdder((prev) => ({ ...prev, [bulletKey]: e.target.value }))
+                                      }
+                                      placeholder="Add skill..."
+                                      className="h-8 min-w-[180px] rounded-full border-0 px-2 text-sm shadow-none focus-visible:ring-0"
+                                    />
+                                    <datalist id={`skill-options-${jobKey}-${bulletKey}`}>
+                                      {availableForBullet.map((skill) => (
+                                        <option key={`${bulletKey}-${skill}`} value={skill} />
+                                      ))}
+                                    </datalist>
+                                    <Button
+                                      size="icon"
+                                      variant="secondary"
+                                      onClick={() => handleAddBulletSkills(jobKey, bulletKey, [selectedSkill])}
+                                      disabled={!selectedSkill}
+                                      className="h-8 w-8 rounded-full"
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      aria-label="Cancel add bullet skill"
+                                      onClick={() =>
+                                        setBulletSkillAdder((prev) => {
+                                          const next = { ...prev };
+                                          delete next[bulletKey];
+                                          return next;
+                                        })
+                                      }
+                                      className="h-8 w-8 rounded-full"
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                ) : (
                                   <Button
-                                    size="icon"
-                                    variant="secondary"
-                                    onClick={() => handleAddBulletSkills(jobKey, bulletKey, [selectedSkill])}
-                                    disabled={!selectedSkill}
-                                    className="h-8 w-8 rounded-full"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() =>
+                                      setBulletSkillAdder((prev) => ({
+                                        ...prev,
+                                        [bulletKey]: "",
+                                      }))
+                                    }
+                                    aria-label="Add skill to bullet"
+                                    className="flex items-center gap-2 rounded-full border border-dashed border-border bg-muted/60 px-3 py-1 text-xs shadow-sm"
                                   >
                                     <Plus className="h-4 w-4" />
+                                    <span>Add skill</span>
                                   </Button>
-                                </div>
+                                )
                               ) : (
                                 <div className="text-[11px] text-muted-foreground">
                                   No skills available; add skills in the Skills section first.
