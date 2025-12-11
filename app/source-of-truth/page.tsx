@@ -16,6 +16,7 @@ import {
   Loader2,
   Save,
   Plus,
+  Check,
   X,
   Trash2,
 } from "lucide-react";
@@ -67,18 +68,24 @@ export default function SourceOfTruthPage() {
   const [categorySkillAdder, setCategorySkillAdder] = useState<Record<string, string | undefined>>({});
   const [bulletSkillAdder, setBulletSkillAdder] = useState<Record<string, string | undefined>>({});
   const [bulletTextDrafts, setBulletTextDrafts] = useState<Record<string, string | undefined>>({});
-  const [dismissedSuggestions, setDismissedSuggestions] = useState<{
-    categories: Set<string>;
-    skills: Set<string>;
-    bullets: Set<string>;
-  }>(() => ({ categories: new Set(), skills: new Set(), bullets: new Set() }));
+  const [suggestionChoices, setSuggestionChoices] = useState<{
+    categories: Record<string, "add" | "skip">;
+    skills: Record<string, "add" | "skip">;
+    bullets: Record<string, "add" | "skip">;
+  }>(() => ({ categories: {}, skills: {}, bullets: {} }));
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [jobModalOpen, setJobModalOpen] = useState(false);
   const [bulletModalJobId, setBulletModalJobId] = useState<string | null>(null);
   const [categoryColorPicker, setCategoryColorPicker] = useState<string | null>(null);
 
-  const SNAPSHOT_LIMITS = { maxCategories: 12, maxSkillsPerCategory: 12, maxJobs: 4, maxBulletsPerJob: 6 };
+  const SNAPSHOT_LIMITS = { maxCategories: 30, maxSkillsPerCategory: 30, maxJobs: 10, maxBulletsPerJob: 12 };
   const FULL_SNAPSHOT_LIMITS = { maxCategories: 200, maxSkillsPerCategory: 200, maxJobs: 50, maxBulletsPerJob: 50 };
+
+  const canonicalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
 
   const fullSnapshot = useMemo(() => buildSourceSnapshot(data, FULL_SNAPSHOT_LIMITS), [data]);
   const jsonString = useMemo(() => JSON.stringify(data, null, 2), [data]);
@@ -689,7 +696,8 @@ export default function SourceOfTruthPage() {
       const res = await fetch("/api/chatbot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "source", prompt, data: snapshot, history }),
+        // Send full source-of-truth data plus snapshot metadata so the model has complete context.
+        body: JSON.stringify({ mode: "source", prompt, data, snapshot, history }),
       });
       const json = await res.json();
       const suggestionData = json.suggestionData;
@@ -705,7 +713,18 @@ export default function SourceOfTruthPage() {
     }
   };
 
-  const applySuggestion = (suggestionData?: any) => {
+  const handleChatKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!chatLoading && chatInput.trim()) {
+        void sendChat();
+      }
+    }
+  };
+
+  const clearSuggestionChoices = () => setSuggestionChoices({ categories: {}, skills: {}, bullets: {} });
+
+  const applySuggestion = (suggestionData?: any, resetChoices = true) => {
     if (!suggestionData) return;
     setData((prev) => {
       const snapshot = lastSnapshot ?? buildSourceSnapshot(prev, FULL_SNAPSHOT_LIMITS);
@@ -717,8 +736,9 @@ export default function SourceOfTruthPage() {
       }));
       return result.data;
     });
-    // Reset dismissed items after applying any suggestion so the next batch is visible
-    setDismissedSuggestions({ categories: new Set(), skills: new Set(), bullets: new Set() });
+    if (resetChoices) {
+      clearSuggestionChoices();
+    }
   };
 
   const renderSuggestionDetails = (suggestionData: any) => {
@@ -730,19 +750,48 @@ export default function SourceOfTruthPage() {
     const hasNote = normalized.jobNote.trim().length > 0;
     const hasStructured = hasSkills || hasCategories || hasBullets || hasNote || questions.length > 0;
 
-    const dismissSuggestion = (type: "categories" | "skills" | "bullets", id: string) => {
-      setDismissedSuggestions((prev) => {
-        const next = {
-          categories: new Set(prev.categories),
-          skills: new Set(prev.skills),
-          bullets: new Set(prev.bullets),
-        };
-        next[type].add(id);
-        return next;
-      });
+    const existingCategories = new Set(Object.keys(data.skills ?? {}).map((c) => canonicalize(c)));
+    const jobSkillList =
+      data.jobs?.flatMap((j) => (j.bullets ?? []).flatMap((b) => (b.skills ?? []).map((s) => canonicalize(s)))) ?? [];
+    const existingSkills = new Set([...allSkills.map((s) => canonicalize(s)), ...jobSkillList]);
+
+    const setChoice = (type: "categories" | "skills" | "bullets", id: string, choice: "add" | "skip") => {
+      setSuggestionChoices((prev) => ({
+        ...prev,
+        [type]: { ...prev[type], [id]: choice },
+      }));
     };
 
-    const applySingle = (partial: any) => applySuggestion({ ...partial, questions: [] });
+    const applySingle = (partial: any, choiceKey?: { type: "categories" | "skills" | "bullets"; id: string }) => {
+      if (choiceKey) setChoice(choiceKey.type, choiceKey.id, "add");
+      applySuggestion({ ...partial, questions: [] }, false);
+    };
+
+    const dedupedNormalized = {
+      ...normalized,
+      addCategories: normalized.addCategories.filter(
+        (cat) => cat.name && !existingCategories.has(canonicalize(cat.name.trim()))
+      ),
+      addSkills: normalized.addSkills.filter(
+        (skill) => skill.name && !existingSkills.has(canonicalize(skill.name.trim()))
+      ),
+    };
+
+    const filteredNormalized = {
+      ...dedupedNormalized,
+      addCategories: dedupedNormalized.addCategories.filter((cat, idx) => {
+        const key = cat.id ?? cat.name ?? `cat-${idx}`;
+        return suggestionChoices.categories[key] !== "skip";
+      }),
+      addSkills: dedupedNormalized.addSkills.filter((skill, idx) => {
+        const key = `${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`;
+        return suggestionChoices.skills[key] !== "skip";
+      }),
+      addBullets: normalized.addBullets.filter((b, idx) => {
+        const key = `${b.jobId ?? "job"}-${idx}`;
+        return suggestionChoices.bullets[key] !== "skip";
+      }),
+    };
 
     return (
       <div className="mt-2 space-y-3">
@@ -767,43 +816,54 @@ export default function SourceOfTruthPage() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => applySuggestion({ addCategories: normalized.addCategories })}
-                  disabled={normalized.addCategories.length === 0}
+                  onClick={() => {
+                    applySuggestion({ addCategories: filteredNormalized.addCategories });
+                    clearSuggestionChoices();
+                  }}
+                  disabled={filteredNormalized.addCategories.length === 0}
                 >
                   Add categories
                 </Button>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {normalized.addCategories
-                .filter((cat) => !dismissedSuggestions.categories.has(cat.id ?? cat.name ?? "cat"))
-                .map((cat) => {
-                  const catKey = cat.id ?? cat.name ?? "cat";
-                  return (
-                    <div key={catKey} className="flex items-center gap-1">
-                      <Badge variant="outline" className="flex items-center gap-1 border-amber-400 text-amber-700">
-                        <span>{cat.name?.trim() || cat.id || "New category"}</span>
-                        <span className="text-[10px] text-amber-600">(new category)</span>
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => applySingle({ addCategories: [cat] })}
-                        className="h-7 px-2"
-                      >
-                        Add
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => dismissSuggestion("categories", catKey)}
-                        className="h-7 px-2"
-                      >
-                        Skip
-                      </Button>
-                    </div>
-                  );
-                })}
+              {normalized.addCategories.map((cat, idx) => {
+                const catKey = cat.id ?? cat.name ?? `cat-${idx}`;
+                const choice = suggestionChoices.categories[catKey];
+                const added = choice === "add";
+                const skipped = choice === "skip";
+                return (
+                  <div key={catKey} className="flex items-center gap-1">
+                    <Badge
+                      variant="outline"
+                      className={`flex items-center gap-1 border-amber-400 text-amber-700 ${
+                        skipped ? "opacity-60" : ""
+                      }`}
+                    >
+                      <span>{cat.name?.trim() || cat.id || "New category"}</span>
+                      <span className="text-[10px] text-amber-600">(new category)</span>
+                    </Badge>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => applySingle({ addCategories: [cat] }, { type: "categories", id: catKey })}
+                      className={`h-7 w-7 ${added ? "text-emerald-700 bg-emerald-50" : "text-emerald-600"}`}
+                      aria-label="Add category"
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setChoice("categories", catKey, "skip")}
+                      className={`h-7 w-7 ${skipped ? "text-red-700 bg-red-50" : "text-red-600"}`}
+                      aria-label="Skip category"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -811,35 +871,42 @@ export default function SourceOfTruthPage() {
           <div className="space-y-1">
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested skills</div>
             <div className="flex flex-wrap gap-2">
-              {normalized.addSkills
-                .filter((skill) => !dismissedSuggestions.skills.has(`${skill.categoryId ?? "unknown"}-${skill.name}`))
-                .map((skill, idx) => {
-                  const skillKey = `${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`;
-                  return (
-                    <div key={skillKey} className="flex items-center gap-1">
-                      <Badge variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(skill.name)}>
-                        {skill.name}
-                        {skill.categoryId && <span className="text-[10px] text-muted-foreground">({skill.categoryId})</span>}
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => applySingle({ addSkills: [skill] })}
-                        className="h-7 px-2"
-                      >
-                        Add
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => dismissSuggestion("skills", `${skill.categoryId ?? "unknown"}-${skill.name}`)}
-                        className="h-7 px-2"
-                      >
-                        Skip
-                      </Button>
-                    </div>
-                  );
-                })}
+              {normalized.addSkills.map((skill, idx) => {
+                const skillKey = `${skill.categoryId ?? "unknown"}-${skill.name}-${idx}`;
+                const choice = suggestionChoices.skills[skillKey];
+                const added = choice === "add";
+                const skipped = choice === "skip";
+                return (
+                  <div key={skillKey} className="flex items-center gap-1">
+                    <Badge
+                      variant="outline"
+                      className={`flex items-center gap-1 ${skipped ? "opacity-60" : ""}`}
+                      style={getSkillBadgeStyle(skill.name)}
+                    >
+                      {skill.name}
+                      {skill.categoryId && <span className="text-[10px] text-muted-foreground">({skill.categoryId})</span>}
+                    </Badge>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => applySingle({ addSkills: [skill] }, { type: "skills", id: skillKey })}
+                      className={`h-7 w-7 ${added ? "text-emerald-700 bg-emerald-50" : "text-emerald-600"}`}
+                      aria-label="Add skill"
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setChoice("skills", skillKey, "skip")}
+                      className={`h-7 w-7 ${skipped ? "text-red-700 bg-red-50" : "text-red-600"}`}
+                      aria-label="Skip skill"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -847,46 +914,56 @@ export default function SourceOfTruthPage() {
           <div className="space-y-1">
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Suggested bullets</div>
             <div className="space-y-2">
-              {normalized.addBullets
-                .filter((b, idx) => !dismissedSuggestions.bullets.has(`${b.jobId ?? "job"}-${idx}`))
-                .map((b, idx) => {
-                  const bulletKey = `${b.jobId ?? "job"}-${idx}`;
-                  return (
-                    <div
-                      key={bulletKey}
-                      className="rounded-md border border-dashed border-border bg-muted/30 p-2 text-xs flex flex-col gap-2"
-                    >
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <div className="font-medium">{b.text}</div>
-                          <div className="text-[11px] text-muted-foreground">jobId: {b.jobId ?? "n/a"}</div>
-                          {b.skills.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1">
-                              {b.skills.map((s) => (
-                                <Badge key={s} variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(s)}>
-                                  {s}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => applySingle({ addBullets: [b] })}
-                            className="h-7 px-2"
-                          >
-                            Add
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => dismissSuggestion("bullets", bulletKey)} className="h-7 px-2">
-                            Skip
-                          </Button>
-                        </div>
+              {normalized.addBullets.map((b, idx) => {
+                const bulletKey = `${b.jobId ?? "job"}-${idx}`;
+                const choice = suggestionChoices.bullets[bulletKey];
+                const added = choice === "add";
+                const skipped = choice === "skip";
+                return (
+                  <div
+                    key={bulletKey}
+                    className={`rounded-md border border-dashed border-border bg-muted/30 p-2 text-xs flex flex-col gap-2 ${
+                      skipped ? "opacity-80" : ""
+                    }`}
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <div className="font-medium">{b.text}</div>
+                        <div className="text-[11px] text-muted-foreground">jobId: {b.jobId ?? "n/a"}</div>
+                        {b.skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {b.skills.map((s) => (
+                              <Badge key={s} variant="outline" className="flex items-center gap-1" style={getSkillBadgeStyle(s)}>
+                                {s}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => applySingle({ addBullets: [b] }, { type: "bullets", id: bulletKey })}
+                          className={`h-7 w-7 ${added ? "text-emerald-700 bg-emerald-50" : "text-emerald-600"}`}
+                          aria-label="Add bullet"
+                        >
+                          <Check className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => setChoice("bullets", bulletKey, "skip")}
+                          className={`h-7 w-7 ${skipped ? "text-red-700 bg-red-50" : "text-red-600"}`}
+                          aria-label="Skip bullet"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
                       </div>
                     </div>
-                  );
-                })}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1560,6 +1637,7 @@ export default function SourceOfTruthPage() {
                     placeholder="Ask the assistant..."
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={handleChatKeyDown}
                     className="text-sm"
                     rows={3}
                   />

@@ -350,6 +350,7 @@ export default function Home() {
   const sendChat = async () => {
     const prompt = chatInput.trim();
     if (!prompt) return;
+    const history = chatMessages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     const nextMessages = [...chatMessages, { role: "user" as const, text: prompt }];
     setChatMessages(nextMessages);
     setChatInput("");
@@ -363,6 +364,7 @@ export default function Home() {
           prompt,
           markdown,
           jobDescription,
+          history,
         }),
       });
       const json = await res.json();
@@ -379,6 +381,15 @@ export default function Home() {
       ]);
     } finally {
       setChatLoading(false);
+    }
+  };
+
+  const handleChatKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!chatLoading && chatInput.trim()) {
+        void sendChat();
+      }
     }
   };
 
@@ -927,8 +938,16 @@ export default function Home() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Sheet open={chatOpen} onOpenChange={setChatOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-md" hideOverlay>
+      <Sheet open={chatOpen} onOpenChange={setChatOpen} modal={false}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-md"
+          hideOverlay
+          onInteractOutside={(event) => {
+            // Keep chat open while interacting elsewhere on the page
+            event.preventDefault();
+          }}
+        >
           <SheetHeader>
             <SheetTitle>AI Assistant</SheetTitle>
           </SheetHeader>
@@ -971,6 +990,7 @@ export default function Home() {
                 placeholder="Ask the assistant..."
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={handleChatKeyDown}
                 className="text-sm"
                 rows={3}
               />

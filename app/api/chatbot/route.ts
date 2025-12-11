@@ -12,10 +12,16 @@ const openai = apiKey
 
 type ChatMode = "resume" | "source" | "hydrate";
 
+const canonicalize = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
 const systemPrompt = `You help tailor resumes and source-of-truth skill data.
 - Source of truth: the provided skills and jobs data. Use ONLY those skills/experiences; do NOT invent or copy text from the job description. The job description is guidance for alignment, not content to paste.
 - When mode=resume, respond with ONLY concise markdown fragments that represent changes: 3-6 bullet deltas or a short heading + bullets, ≤120 words total. No prose. No code fences. Do not repeat unchanged sections. Keep it short and additive, drawing from the source-of-truth data.
-- When mode=source, respond ONLY with JSON: {"addCategories":[{"id":"cat-new","name":"New Category"}],"addSkills":[{"categoryId":"cat-data","name":"New Skill"}],"addBullets":[{"jobId":"job-123","text":"...","skills":["Skill1"]}],"jobNote":"","questions":["..."]}. Arrays are optional. Reuse provided IDs; if proposing new items, include a new id. Do NOT invent companies/roles; only add bullets to provided jobs. If job/category/skill targeting is ambiguous, prefer returning concise clarifying questions in "questions" and keep add* arrays empty; otherwise propose specific adds.
+- When mode=source, respond ONLY with JSON: {"addCategories":[{"id":"cat-new","name":"New Category"}],"addSkills":[{"categoryId":"cat-data","name":"New Skill"}],"addBullets":[{"jobId":"job-123","text":"...","skills":["Skill1"]}],"jobNote":"","questions":["..."]}. Arrays are optional. Reuse provided IDs; if proposing new items, include a new id. Do NOT invent companies/roles; only add bullets to provided jobs. NEVER re-suggest categories or skills that already exist in the provided source data (match case-insensitively); only propose net-new. If job/category/skill targeting is ambiguous, prefer returning concise clarifying questions in "questions" and keep add* arrays empty; otherwise propose specific adds.
 - When mode=hydrate, return a minimal JSON resume object using ONLY the source-of-truth jobs/skills. Do NOT invent new jobs/employers/skills. Structure:
   {
     "skills": ["skill1", "skill2"],
@@ -186,6 +192,22 @@ export async function POST(req: Request) {
 
     // mode === source
     const normalized = normalizeSuggestionData(content);
+    // Filter out existing categories/skills from source-of-truth
+    const sourceCategories = new Set(Object.keys((source as any)?.skills ?? {}).map((c) => canonicalize(c)));
+    const sourceSkills = new Set(
+      [
+        ...Object.values((source as any)?.skills ?? {}).flatMap((arr: any) =>
+          Array.isArray(arr) ? arr.map((s) => canonicalize(String(s))) : []
+        ),
+        ...(((source as any)?.jobs ?? []) as any[]).flatMap((j: any) =>
+          (j?.bullets ?? []).flatMap((b: any) =>
+            Array.isArray(b?.skills) ? b.skills.map((s: any) => canonicalize(String(s))) : []
+          )
+        ),
+      ].filter(Boolean)
+    );
+    normalized.addCategories = normalized.addCategories.filter((c) => !sourceCategories.has(canonicalize(c.name ?? "")));
+    normalized.addSkills = normalized.addSkills.filter((s) => !sourceSkills.has(canonicalize(s.name ?? "")));
 
     return NextResponse.json({
       message: "Proposed source-of-truth update.",

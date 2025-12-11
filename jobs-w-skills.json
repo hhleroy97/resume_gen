@@ -319,7 +319,7 @@
           ]
         },
         {
-          "text": "Implemented CAN-bus diagnostics for six motors, enabling automated stress testing and bit-level failure detection during spray operations.",
+          "text": "Implemented CAN-bus diagnostics for drone motors, enabling automated stress testing and bit-level failure detection during spray operations.",
           "skills": [
             "Embedded Systems",
             "Firmware Development",
@@ -349,18 +349,6 @@
             "software_backend",
             "uiux"
           ]
-        },
-        {
-          "id": "b-job-3-software-engineer-robotics-fleet-management-6-99bf",
-          "text": "Implemented CAN-bus diagnostics for six motors, enabling automated stress testing and bit-level failure detection during spray operations.",
-          "skills": [
-            "Embedded Systems",
-            "Firmware Development",
-            "Real-Time Systems",
-            "Electrical Debugging",
-            "Raspberry Pi"
-          ],
-          "tags": []
         }
       ]
     },
